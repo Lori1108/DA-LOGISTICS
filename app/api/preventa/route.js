@@ -21,6 +21,8 @@ import {
   hoyLima,
   getBodegas,
   actualizarTelefonoCliente,
+  getUltimasUbicaciones,
+  gpsTokenForVendedor,
 } from '../../../lib/preventa';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +41,7 @@ function coord(v, max) {
 function idsValidos(lista, bodegasPorId) {
   if (!Array.isArray(lista)) return [];
   const unicos = [...new Set(lista.map((x) => String(x)))];
-  return unicos.filter((id) => bodegasPorId.has(id)).slice(0, 500);
+  return unicos.filter((id) => bodegasPorId.has(id)).slice(0, 2000);
 }
 
 // -----------------------------------------------------------------------------
@@ -65,7 +67,7 @@ export async function GET(request) {
       vendedorId = VENDEDORES[pedido] ? pedido : Object.keys(VENDEDORES)[0];
     }
 
-    const [todasBodegas, ruta, ocupadasRaw, checks, gps, jornada, plantillasRaw] = await Promise.all([
+    const [todasBodegas, ruta, ocupadasRaw, checks, gps, jornada, plantillasRaw, ultimasUbicaciones] = await Promise.all([
       getBodegas(),
       prisma.$queryRaw`
         SELECT bodega_id AS "bodegaId", orden FROM preventa_ruta
@@ -94,6 +96,7 @@ export async function GET(request) {
             FROM preventa_plantilla
             ORDER BY id ASC`
         : Promise.resolve([]),
+      getUltimasUbicaciones(),
     ]);
 
     const cerradaAt = jornada[0]?.cerradaAt || null;
@@ -128,6 +131,13 @@ export async function GET(request) {
         }))
       : [];
 
+    const gpsTokens = {};
+    if (esAdmin) {
+      for (const vid of Object.keys(VENDEDORES)) {
+        gpsTokens[vid] = gpsTokenForVendedor(vid);
+      }
+    }
+
     return NextResponse.json({
       me: { role: ses.role, vendedorId: ses.vendedorId, nombre: ses.nombre },
       vendedor: { id: vendedorId, nombre: VENDEDORES[vendedorId].nombre },
@@ -148,6 +158,10 @@ export async function GET(request) {
       plantillas: esAdmin ? plantillas : undefined,
       checks,
       gps,
+      ultimasUbicaciones: esAdmin ? ultimasUbicaciones : undefined,
+      ultimaUbicacion: ultimasUbicaciones[vendedorId] || null,
+      gpsTokens: esAdmin ? gpsTokens : undefined,
+      serverNow: new Date().toISOString(),
     });
   } catch (e) {
     console.error('GET /api/preventa', e);
@@ -270,11 +284,56 @@ export async function POST(request) {
       return NextResponse.json({ ok: true });
     }
 
+    // ---- Ubicación GPS en vivo y sincronización de puntos offline (SIEMPRE activo para preventista) ----
+    if (body.action === 'gps') {
+      if (esAdmin) return NextResponse.json({ ok: true, ignorado: true });
+      const lat = coord(body.lat, 90);
+      const lng = coord(body.lng, 180);
+      if (lat === null || lng === null) return err(400, 'Coordenadas inválidas');
+      await prisma.$executeRaw`
+        INSERT INTO preventa_gps (vendedor_id, fecha, lat, lng, created_at)
+        SELECT ${v}, ${fecha}, ${lat}, ${lng}, (now() AT TIME ZONE 'UTC')
+        WHERE NOT EXISTS (
+          SELECT 1 FROM preventa_gps
+          WHERE vendedor_id = ${v} AND fecha = ${fecha}
+            AND created_at > (now() AT TIME ZONE 'UTC') - interval '10 seconds')`;
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === 'gps_batch') {
+      if (esAdmin) return NextResponse.json({ ok: true, guardados: 0 });
+      const puntos = Array.isArray(body.puntos) ? body.puntos.slice(0, 120) : [];
+      let guardados = 0;
+      for (const p of puntos) {
+        const lat = coord(p?.lat, 90);
+        const lng = coord(p?.lng, 180);
+        if (lat === null || lng === null) continue;
+        const tsMs = typeof p?.t === 'number' && Number.isFinite(p.t) ? p.t : Date.now();
+        // Aceptar timestamps de las últimas 24h
+        const ahora = Date.now();
+        const fechaPt = new Date(Math.min(Math.max(tsMs, ahora - 86400000), ahora));
+        const diaLima = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Lima',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(fechaPt);
+        await prisma.$executeRaw`
+          INSERT INTO preventa_gps (vendedor_id, fecha, lat, lng, created_at)
+          SELECT ${v}, ${diaLima}, ${lat}, ${lng}, ${fechaPt}
+          WHERE NOT EXISTS (
+            SELECT 1 FROM preventa_gps
+            WHERE vendedor_id = ${v} AND fecha = ${diaLima}
+              AND created_at BETWEEN ${new Date(fechaPt.getTime() - 10000)} AND ${new Date(fechaPt.getTime() + 10000)})`;
+        guardados++;
+      }
+      return NextResponse.json({ ok: true, guardados });
+    }
+
     // ---- Acciones sobre la ruta activa de HOY ----
     const cerrada = await prisma.$queryRaw`
       SELECT 1 FROM preventa_jornada WHERE vendedor_id = ${v} AND fecha = ${fecha}`;
     if (cerrada.length && body.action !== 'reabrir') {
-      if (body.action === 'gps') return NextResponse.json({ ok: true, ignorado: true });
       return err(409, 'La jornada de hoy ya está cerrada');
     }
 
@@ -372,7 +431,7 @@ export async function POST(request) {
         if (!esAdmin) {
           return err(403, 'Solo el administrador puede modificar la ruta');
         }
-        const ids = Array.isArray(body.bodegaIds) ? body.bodegaIds.map(String).slice(0, 500) : [];
+        const ids = Array.isArray(body.bodegaIds) ? body.bodegaIds.map(String).slice(0, 2000) : [];
         if (!ids.length) return err(400, 'No hay bodegas para quitar');
         const quitadas = await prisma.$executeRaw`
           DELETE FROM preventa_ruta
@@ -406,22 +465,6 @@ export async function POST(request) {
         await prisma.$executeRaw`
           DELETE FROM preventa_check
           WHERE vendedor_id = ${v} AND fecha = ${fecha} AND bodega_id = ${id}`;
-        return NextResponse.json({ ok: true });
-      }
-
-      // ---- Punto GPS del vendedor en ruta (máx. 1 cada 15 s) ----
-      case 'gps': {
-        if (esAdmin) return NextResponse.json({ ok: true, ignorado: true });
-        const lat = coord(body.lat, 90);
-        const lng = coord(body.lng, 180);
-        if (lat === null || lng === null) return err(400, 'Coordenadas inválidas');
-        await prisma.$executeRaw`
-          INSERT INTO preventa_gps (vendedor_id, fecha, lat, lng, created_at)
-          SELECT ${v}, ${fecha}, ${lat}, ${lng}, (now() AT TIME ZONE 'UTC')
-          WHERE NOT EXISTS (
-            SELECT 1 FROM preventa_gps
-            WHERE vendedor_id = ${v} AND fecha = ${fecha}
-              AND created_at > (now() AT TIME ZONE 'UTC') - interval '15 seconds')`;
         return NextResponse.json({ ok: true });
       }
 

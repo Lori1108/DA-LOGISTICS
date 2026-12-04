@@ -3,12 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+<meta name="theme-color" content="#0f2b45">
 <title>Preventa - DA LOGISTICS</title>
+<link rel="manifest" href="/manifest-preventa.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
 <style>
   :root {
     --azul: #0f2b45; --azul2: #1b4a96; --verde: #22a447; --amarillo: #f5b301;
-    --rojo: #d93025; --gris: #f4f6f8; --borde: #e3e8ee; --texto: #1f2933; --suave: #6b7785;
+    --rojo: #d93025; --morado: #7e22ce; --naranja: #f97316; --celeste: #0284c7;
+    --gris: #f4f6f8; --borde: #e3e8ee; --texto: #1f2933; --suave: #6b7785;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: var(--texto); background: var(--gris); }
@@ -22,15 +26,30 @@
   .top .who { flex: 1; min-width: 0; line-height: 1.2; }
   .top .who b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .top .who small { opacity: .8; font-size: 12px; }
-  .top .btn-top { background: rgba(255,255,255,.14); border: 0; color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 13px; text-decoration: none; font-weight: 600; }
+  .top .btn-top { background: rgba(255,255,255,.14); border: 0; color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 13px; text-decoration: none; font-weight: 600; white-space: nowrap; }
 
   /* Selector de Vendedor para Admin (BILO) */
-  .admin-bar { background: #163e63; color: #fff; padding: 8px 14px; display: flex; align-items: center; gap: 8px; flex-shrink: 0; border-bottom: 1px solid rgba(255,255,255,.1); overflow-x: auto; }
-  .admin-bar span { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; opacity: .85; white-space: nowrap; }
-  .v-pill { background: rgba(255,255,255,.15); color: #fff; border: 0; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 700; white-space: nowrap; transition: all .15s; }
+  .admin-bar { background: #163e63; color: #fff; padding: 8px 12px; display: flex; align-items: center; gap: 8px; flex-shrink: 0; border-bottom: 1px solid rgba(255,255,255,.1); overflow-x: auto; }
+  .admin-bar span.lbl-v { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; opacity: .85; white-space: nowrap; }
+  .v-pill { background: rgba(255,255,255,.15); color: #fff; border: 0; padding: 6px 12px; border-radius: 20px; font-size: 13px; font-weight: 700; white-space: nowrap; transition: all .15s; display: inline-flex; align-items: center; gap: 6px; }
   .v-pill.active { background: #fff; color: var(--azul); box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+  .v-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .v-dot.live { background: #22c55e; box-shadow: 0 0 0 2px rgba(34,197,94,.35); }
+  .v-dot.recent { background: #f5b301; }
+  .v-dot.off { background: #94a3b8; }
+  .btn-gps24 { margin-left: auto; background: rgba(34,197,94,.22); border: 1px solid rgba(34,197,94,.45); color: #dcfce7; padding: 5px 10px; border-radius: 16px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 
-  .banner { background: #fff4d6; color: #7a5a00; font-size: 13px; padding: 8px 14px; border-bottom: 1px solid #f1df9e; display: none; flex-shrink: 0; }
+  /* Barra persistente de GPS para Preventista (visible en todas las pestañas) */
+  .pv-gps-bar { background: #ecfdf5; border-bottom: 1px solid #a7f3d0; color: #065f46; padding: 7px 12px; font-size: 12px; display: none; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+  .pv-gps-bar.show { display: flex; }
+  .pv-gps-bar.warn { background: #fffbeb; border-bottom-color: #fde68a; color: #92400e; }
+  .pv-gps-bar.err { background: #fef2f2; border-bottom-color: #fecaca; color: #991b1b; }
+  .pv-gps-info { display: flex; align-items: center; gap: 6px; font-weight: 600; min-width: 0; }
+  .pv-gps-btns { display: flex; align-items: center; gap: 6px; }
+  .btn-wake { border: 1px solid rgba(0,0,0,.15); background: #fff; color: var(--azul); border-radius: 14px; padding: 4px 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .btn-wake.on { background: #15803d; color: #fff; border-color: #15803d; }
+
+  .banner { background: #fff4d6; color: #7a5a00; font-size: 12px; padding: 6px 14px; border-bottom: 1px solid #f1df9e; display: none; flex-shrink: 0; }
   .banner.show { display: block; }
   .banner a { color: var(--azul2); font-weight: 700; cursor: pointer; text-decoration: underline; }
 
@@ -49,23 +68,71 @@
   #map, #mapHist { width: 100%; }
   #map { flex: 1; }
   #mapHist { height: 320px; border-radius: 12px; border: 1px solid var(--borde); }
-  .map-top { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 500; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
-  .chip { pointer-events: auto; background: #fff; border-radius: 20px; padding: 7px 12px; font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.15); display: inline-flex; align-items: center; gap: 6px; }
-  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.2); }
-  .dot.p { background: var(--amarillo); } .dot.o { background: var(--verde); } .dot.y { background: #1a73e8; } .dot.v { background: #9333ea; }
-  .map-btns { position: absolute; right: 10px; bottom: 18px; z-index: 500; display: flex; flex-direction: column; gap: 8px; }
-  .fab { width: 46px; height: 46px; border-radius: 50%; border: 0; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25); font-size: 20px; }
-  .gps-status { pointer-events: auto; font-size: 12px; font-weight: 500; }
-  .empty-map { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 500; background: #fff; padding: 18px 20px; border-radius: 14px; box-shadow: 0 4px 20px rgba(0,0,0,.2); text-align: center; max-width: 300px; font-size: 14px; }
+  .map-top { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 500; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; align-items: center; }
+  .chip { pointer-events: auto; background: #fff; border-radius: 20px; padding: 6px 11px; font-size: 12px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.15); display: inline-flex; align-items: center; gap: 5px; border: 0; color: var(--texto); }
+  .chip.btn-chip { cursor: pointer; background: var(--azul2); color: #fff; }
+  .chip.btn-chip.active { background: var(--morado); color: #fff; }
+  .chip.gps-click { cursor: pointer; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.2); flex-shrink: 0; }
+  .dot.p { background: var(--amarillo); } .dot.o { background: var(--verde); } .dot.y { background: #1a73e8; } .dot.v { background: #9333ea; } .dot.live { background: #22c55e; } .dot.off { background: #94a3b8; }
+  .map-btns { position: absolute; right: 10px; bottom: 24px; z-index: 500; display: flex; flex-direction: column; gap: 8px; transition: bottom .2s; }
+  .map-btns.raised { bottom: 155px; }
+  .fab { width: 44px; height: 44px; border-radius: 50%; border: 0; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25); font-size: 19px; display: flex; align-items: center; justify-content: center; }
+  .gps-status { pointer-events: auto; font-size: 12px; font-weight: 600; }
+
+  /* Mensaje sin clientes (no bloquea el centro del mapa para ver la ubicación) */
+  .empty-map { position: absolute; left: 12px; right: 66px; bottom: 16px; z-index: 500; background: rgba(255,255,255,.96); padding: 12px 14px; border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.18); text-align: left; max-width: 360px; font-size: 13px; border: 1px solid var(--borde); }
+
+  /* Panel Explorador y Previsualización de Rutas en Mapa (SOLO ADMIN) */
+  .map-explorer { position: absolute; top: 48px; left: 10px; right: 10px; max-width: 480px; z-index: 540; background: rgba(255,255,255,.98); border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 8px 24px rgba(15,43,69,.22); padding: 10px 12px; display: none; max-height: calc(100% - 170px); overflow-y: auto; }
+  .map-explorer.show { display: block; }
+  .me-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .me-head b { font-size: 13px; color: var(--azul); }
+  .me-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .me-row { margin-top: 6px; }
+  .map-explorer select, .map-explorer input[type=search] { padding: 7px 9px; font-size: 13px; border-radius: 8px; border: 1px solid #cbd5e1; width: 100%; background: #fff; }
+  .me-lbl { font-size: 11px; font-weight: 700; color: var(--suave); display: block; margin-bottom: 3px; }
+  .me-tools { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .tool-btn { flex: 1; min-width: 110px; border: 1px solid #cbd5e1; background: #f8fafc; color: var(--texto); border-radius: 8px; padding: 7px 9px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+  .tool-btn.active { background: var(--naranja); color: #fff; border-color: var(--naranja); box-shadow: 0 2px 6px rgba(249,115,22,.35); }
+  .tool-btn.blue.active { background: var(--azul2); color: #fff; border-color: var(--azul2); }
+
+  /* Capa para dibujar rectángulo de selección sobre el mapa */
+  .draw-layer { position: absolute; inset: 0; z-index: 530; cursor: crosshair; display: none; touch-action: none; background: rgba(27,74,150,.05); }
+  .draw-layer.active { display: block; }
+  .draw-box { position: absolute; border: 2px dashed var(--azul2); background: rgba(27,74,150,.18); border-radius: 4px; pointer-events: none; display: none; }
+  .draw-hint { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); background: var(--azul); color: #fff; padding: 7px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; box-shadow: 0 3px 12px rgba(0,0,0,.3); pointer-events: none; white-space: nowrap; }
+
+  /* Barra inferior flotante de Vista Previa / Asignación desde el Mapa */
+  .preview-bar { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 550; background: #fff; border: 2px solid var(--morado); border-radius: 14px; box-shadow: 0 6px 24px rgba(15,43,69,.25); padding: 10px 12px; display: none; max-width: 680px; margin: 0 auto; }
+  .preview-bar.show { display: block; }
+  .pb-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .pb-title { font-size: 14px; font-weight: 800; color: var(--azul); }
+  .pb-sub { font-size: 12px; color: var(--suave); margin-top: 2px; }
+  .pb-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--suave); }
+  .pb-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .lg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .pb-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .pb-actions button { flex: 1; min-width: 115px; border: 0; border-radius: 9px; padding: 9px 10px; font-size: 13px; font-weight: 700; }
 
   /* Pines */
-  .pin { width: 30px; height: 30px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
-  .pin span { transform: rotate(45deg); font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
-  .pin.p { background: var(--amarillo); } .pin.o { background: var(--verde); } .pin.sel { outline: 3px solid var(--azul2); }
-  .pin-vendor { background: #9333ea; border: 2px solid #fff; border-radius: 50%; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; font-size: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .pin { width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
+  .pin span { transform: rotate(45deg); font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .pin.p { background: var(--amarillo); }
+  .pin.o { background: var(--verde); }
+  .pin.pv { background: var(--morado); }
+  .pin.free { background: var(--celeste); }
+  .pin.other { background: #64748b; }
+  .pin.picked { background: var(--naranja); outline: 3px solid #fff; box-shadow: 0 0 0 3px var(--naranja), 0 3px 8px rgba(0,0,0,.4); }
+  .pin.sel { outline: 3px solid var(--azul2); }
+
+  .pin-vendor { background: #9333ea; border: 2.5px solid #fff; border-radius: 50%; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; font-size: 17px; box-shadow: 0 2px 10px rgba(0,0,0,.45); position: relative; }
+  .pin-vendor.live::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid rgba(34,197,94,.75); animation: pulse 1.8s infinite; }
+  .pin-vendor.other-v { background: #475569; width: 30px; height: 30px; font-size: 14px; opacity: .88; }
+  @keyframes pulse { 0% { transform: scale(.85); opacity: 1; } 100% { transform: scale(1.45); opacity: 0; } }
 
   /* Ficha de bodega (hoja inferior) */
-  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 600; background: #fff; border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.2); padding: 14px 16px 16px; transform: translateY(110%); transition: transform .2s ease; max-height: 75%; overflow: auto; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 620; background: #fff; border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.25); padding: 14px 16px 16px; transform: translateY(115%); transition: transform .2s ease; max-height: 75%; overflow: auto; }
   .sheet.show { transform: translateY(0); }
   .sheet .grab { width: 40px; height: 4px; background: #d0d6dd; border-radius: 4px; margin: 0 auto 10px; }
   .sheet h3 { margin: 0 0 6px; font-size: 18px; }
@@ -77,12 +144,15 @@
   .client-phone-box button.edit-tel { background: #dce8ff; color: var(--azul2); }
   .estado { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; }
   .estado.p { background: #fff3cd; color: #8a6400; } .estado.o { background: #dff5e6; color: #146c2e; }
-  .btn { border: 0; border-radius: 10px; padding: 13px 14px; font-size: 15px; font-weight: 700; width: 100%; }
-  .btn-check { background: var(--verde); color: #fff; font-size: 16px; padding: 15px; }
+  .estado.free { background: #e0f2fe; color: #0369a1; } .estado.morado { background: #f3e8ff; color: #7e22ce; }
+  .btn { border: 0; border-radius: 10px; padding: 12px 14px; font-size: 14px; font-weight: 700; width: 100%; }
+  .btn-check { background: var(--verde); color: #fff; font-size: 15px; padding: 14px; }
   .btn-sec { background: #eef2f6; color: var(--texto); }
   .btn-azul { background: var(--azul2); color: #fff; }
   .btn-rojo { background: #fde8e7; color: var(--rojo); }
-  .btn-morado { background: #7e22ce; color: #fff; }
+  .btn-morado { background: var(--morado); color: #fff; }
+  .btn-naranja { background: var(--naranja); color: #fff; }
+  .btn-verde { background: var(--verde); color: #fff; }
   .row2 { display: flex; gap: 8px; margin-top: 8px; }
   .row2 > * { flex: 1; }
   a.btn { display: block; text-align: center; text-decoration: none; }
@@ -90,10 +160,10 @@
   /* Armar ruta / Clientes / Resumen */
   .wrap { padding: 14px; max-width: 900px; margin: 0 auto; }
   .card { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-  .card.editing-tpl { border: 2px solid #7e22ce; background: #fdfaff; }
+  .card.editing-tpl { border: 2px solid var(--morado); background: #fdfaff; }
   .card h2 { font-size: 16px; margin: 0 0 10px; }
   label.lbl { font-size: 12px; color: var(--suave); font-weight: 600; display: block; margin-bottom: 4px; }
-  select, input[type=text], input[type=tel], input[type=date], input[type=search] { width: 100%; padding: 11px 12px; border: 1px solid var(--borde); border-radius: 10px; font-size: 15px; background: #fff; font-family: inherit; }
+  select, input[type=text], input[type=tel], input[type=date], input[type=search] { width: 100%; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; font-size: 14px; background: #fff; font-family: inherit; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .lista { list-style: none; margin: 0; padding: 0; }
   .item { display: flex; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid var(--borde); flex-wrap: wrap; }
@@ -107,17 +177,18 @@
   .item-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 8px; display: inline-block; margin-top: 4px; margin-right: 4px; }
   .tag.gris { background: #eef2f6; color: var(--suave); } .tag.verde { background: #dff5e6; color: #146c2e; }
-  .tag.amar { background: #fff3cd; color: #8a6400; } .tag.morado { background: #f3e8ff; color: #7e22ce; }
-  .btn-mini { border: 0; border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 700; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+  .tag.amar { background: #fff3cd; color: #8a6400; } .tag.morado { background: #f3e8ff; color: var(--morado); }
+  .btn-mini { border: 0; border-radius: 8px; padding: 8px 11px; font-size: 12px; font-weight: 700; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
   .btn-mini.add { background: #e6efff; color: var(--azul2); }
   .btn-mini.del { background: #fde8e7; color: var(--rojo); }
-  .btn-mini.move { background: #f3e8ff; color: #7e22ce; }
+  .btn-mini.move { background: #f3e8ff; color: var(--morado); }
   .btn-mini.ok { background: #dff5e6; color: #146c2e; }
   .btn-mini.off { background: #f1f3f5; color: #9aa5b1; }
+  .btn-mini.sky { background: #e0f2fe; color: #0369a1; }
 
   /* Rutas Guardadas (Plantillas) */
   .tpl-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; margin-top: 8px; background: #fafbfc; flex-wrap: wrap; }
-  .tpl-item.active { border-color: #7e22ce; background: #f7f0ff; }
+  .tpl-item.active { border-color: var(--morado); background: #f7f0ff; }
   .tpl-item .tpl-info { flex: 1; min-width: 150px; }
   .tpl-item .tpl-info b { font-size: 14px; display: block; }
   .tpl-item .tpl-info small { color: var(--suave); font-size: 12px; }
@@ -137,15 +208,17 @@
   .muted { color: var(--suave); font-size: 13px; }
   .tbl-wrap { overflow-x: auto; }
 
-  .toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: #1f2933; color: #fff; padding: 11px 16px; border-radius: 10px; font-size: 14px; z-index: 2500; display: none; max-width: 90%; text-align: center; }
+  .toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: #1f2933; color: #fff; padding: 11px 16px; border-radius: 10px; font-size: 14px; z-index: 2500; display: none; max-width: 90%; text-align: center; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
   .toast.show { display: block; }
-  .overlay { position: fixed; inset: 0; background: rgba(15,43,69,.6); z-index: 3000; display: none; align-items: center; justify-content: center; padding: 20px; }
+  .overlay { position: fixed; inset: 0; background: rgba(15,43,69,.6); z-index: 3000; display: none; align-items: center; justify-content: center; padding: 18px; }
   .overlay.show { display: flex; }
-  .overlay .box { background: #fff; border-radius: 16px; padding: 22px; width: 100%; max-width: 360px; text-align: center; }
+  .overlay .box { background: #fff; border-radius: 16px; padding: 20px; width: 100%; max-width: 440px; text-align: center; max-height: 90vh; overflow-y: auto; }
+  .code-box { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; font-family: monospace; font-size: 11px; word-break: break-all; text-align: left; color: var(--azul); margin: 6px 0; }
   .loading { padding: 40px; text-align: center; color: var(--suave); }
 
   @media (min-width: 900px) {
-    .sheet { left: auto; right: 16px; bottom: 16px; width: 380px; border-radius: 18px; }
+    .sheet { left: auto; right: 16px; bottom: 16px; width: 390px; border-radius: 18px; }
+    .preview-bar { left: 16px; right: auto; width: 520px; margin: 0; }
   }
 </style>
 </head>
@@ -158,10 +231,23 @@
   <button class="btn-top" id="btnSalir">Salir</button>
 </header>
 
-<!-- Barra exclusiva de BILO (Admin) para cambiar rápidamente de vendedor -->
+<!-- Barra exclusiva de BILO (Admin) para cambiar rápidamente de vendedor y ver estado GPS -->
 <div class="admin-bar" id="adminBar" style="display:none">
-  <span>Vendedor:</span>
+  <span class="lbl-v">Vendedor:</span>
   <div id="vendedorPills" style="display:flex;gap:6px"></div>
+  <button class="btn-gps24" id="btnGps24" type="button" title="Configurar ubicación 24/7 en segundo plano">📡 GPS 24/7</button>
+</div>
+
+<!-- Barra persistente de GPS para Preventista (siempre visible en todas las pestañas) -->
+<div class="pv-gps-bar" id="pvGpsBar">
+  <div class="pv-gps-info">
+    <span class="dot y" id="pvGpsDot"></span>
+    <span id="pvGpsTxt">Iniciando GPS en vivo…</span>
+  </div>
+  <div class="pv-gps-btns">
+    <button type="button" class="btn-wake" id="btnWakeLock" title="Mantiene la pantalla encendida para no perder señal GPS en ruta">🔋 Pantalla activa: OFF</button>
+    <button type="button" class="btn-wake" id="btnInstallPwa" style="display:none">📲 Instalar App</button>
+  </div>
 </div>
 
 <div class="banner" id="banner"></div>
@@ -170,19 +256,67 @@
   <!-- ==================== MAPA EN TIEMPO REAL ==================== -->
   <section class="tab active" id="tab-mapa">
     <div id="map"></div>
+
+    <!-- Capa para dibujar área de selección en el mapa (solo Admin) -->
+    <div class="draw-layer" id="drawLayer">
+      <div class="draw-hint">⬚ Arrastra en el mapa para seleccionar clientes · Pulsa "Listo" o suelta</div>
+      <div class="draw-box" id="drawBox"></div>
+    </div>
+
     <div class="map-top">
-      <span class="chip"><span class="dot p"></span><span id="cPend">0</span>&nbsp;Pendientes</span>
-      <span class="chip"><span class="dot o"></span><span id="cOfre">0</span>&nbsp;Ofrecidos</span>
-      <span class="chip gps-status" id="gpsStatus"><span class="dot y"></span>Buscando GPS…</span>
+      <span class="chip"><span class="dot p"></span><span id="cPend">0</span>&nbsp;Pend.</span>
+      <span class="chip"><span class="dot o"></span><span id="cOfre">0</span>&nbsp;Ofrec.</span>
+      <button type="button" class="chip gps-status gps-click" id="gpsStatus" title="Ir a ubicación actual"><span class="dot y"></span>Buscando GPS…</button>
+      <button type="button" class="chip btn-chip" id="btnToggleExplorer" style="display:none">🗺️ Previsualizar / Asignar rutas</button>
     </div>
-    <div class="map-btns">
-      <button class="fab" id="btnCentrar" title="Mi ubicación">📍</button>
-      <button class="fab" id="btnVerTodo" title="Ver todas">🗺️</button>
+
+    <!-- Panel flotante Explorador / Previsualización de Rutas en Mapa (SOLO ADMIN) -->
+    <div class="map-explorer" id="mapExplorer">
+      <div class="me-head">
+        <b>🧭 Previsualizar rutas y asignar desde el mapa</b>
+        <button type="button" class="btn-mini off" id="btnCerrarExplorer" style="padding:4px 8px">✕</button>
+      </div>
+      <div>
+        <label class="me-lbl">1. Previsualizar una Ruta Guardada en el mapa</label>
+        <select id="mapSelPlantilla"></select>
+      </div>
+      <div class="me-grid me-row">
+        <div>
+          <label class="me-lbl">2. Distrito</label>
+          <select id="mapSelDistrito"></select>
+        </div>
+        <div>
+          <label class="me-lbl">Zona / Localidad</label>
+          <select id="mapSelZona"></select>
+        </div>
+      </div>
+      <div class="me-row">
+        <input type="search" id="mapBuscar" placeholder="Filtrar clientes en el mapa (nombre, teléfono, dirección)…">
+      </div>
+      <div class="me-tools">
+        <button type="button" class="tool-btn" id="btnDrawSelect" title="Arrastra un recuadro sobre el mapa para seleccionar varios clientes a la vez">⬚ Dibujar área</button>
+        <button type="button" class="tool-btn" id="btnTapMulti" title="Toca pines en el mapa para sumarlos a tu selección">☑️ Tocar varios</button>
+        <button type="button" class="tool-btn blue" id="btnVerTodosMapa" title="Mostrar todos los clientes disponibles en el mapa">🌐 Ver todos</button>
+      </div>
     </div>
+
+    <div class="map-btns" id="mapBtns">
+      <button class="fab" id="btnCentrar" title="Mi ubicación / Ubicación del preventista">📍</button>
+      <button class="fab" id="btnVerTodo" title="Ver toda la ruta">🗺️</button>
+    </div>
+
     <div class="empty-map" id="emptyMap" style="display:none">
-      <b id="emptyMsg">Aún no hay clientes en esta ruta de hoy.</b><br><br>
-      <button class="btn btn-azul" id="btnArmarDesdeMapa" onclick="irTab('ruta')">Asignar ruta ahora</button>
+      <b id="emptyMsg">Aún no hay clientes en esta ruta de hoy.</b>
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap" id="emptyActions">
+        <button class="btn-mini add" id="btnExplorarDesdeVacio" type="button">🗺️ Previsualizar en mapa</button>
+        <button class="btn-mini move" id="btnArmarDesdeMapa" type="button" onclick="irTab('ruta')">📋 Ver lista</button>
+      </div>
     </div>
+
+    <!-- Barra flotante de Vista Previa y Asignación directa desde el Mapa (SOLO ADMIN) -->
+    <div class="preview-bar" id="previewBar"></div>
+
+    <!-- Ficha de cliente -->
     <div class="sheet" id="ficha"></div>
   </section>
 
@@ -199,7 +333,7 @@
           </div>
         </div>
         <p class="muted" style="margin:6px 0 8px">
-          Crea tus rutas fijas (Lunes, Martes, etc.), agrégales sus bodegas y asígnalas a cualquier preventista con un solo clic.
+          Previsualiza cualquier ruta en el mapa con <b>"👁️ Ver en mapa"</b> antes de asignarla, o crea rutas nuevas desde el mapa.
         </p>
         <div id="listaPlantillas"></div>
       </div>
@@ -224,9 +358,10 @@
         <div style="margin-top:10px">
           <input type="search" id="fBuscar" placeholder="Buscar cliente por nombre, teléfono o dirección…">
         </div>
-        <div class="row2" id="boxBotonesRuta" style="margin-top:12px;display:none">
-          <button class="btn btn-azul" id="btnAgregarZona">➕ Asignar todas</button>
-          <button class="btn btn-rojo" id="btnQuitarZona">➖ Quitar todas</button>
+        <div class="row2" id="boxBotonesRuta" style="margin-top:10px;display:none;flex-wrap:wrap">
+          <button class="btn btn-morado" id="btnVerZonaEnMapa" type="button">👁️ Previsualizar en mapa</button>
+          <button class="btn btn-azul" id="btnAgregarZona" type="button">➕ Asignar todas</button>
+          <button class="btn btn-rojo" id="btnQuitarZona" type="button">➖ Quitar todas</button>
         </div>
         <p class="muted" id="rAyuda" style="margin:10px 0 0"></p>
       </div>
@@ -318,11 +453,30 @@
     <h3 style="margin:0 0 6px" id="tplModalTitulo">📁 Nueva ruta guardada</h3>
     <p class="muted" id="tplModalSub" style="margin:0 0 12px">Escribe un nombre fácil de identificar (ej. Lunes, Martes, Ruta Bellavista…).</p>
     <label class="lbl" for="inpNombrePlantilla">Nombre de la ruta</label>
-    <input type="text" id="inpNombrePlantilla" placeholder="Ej. Lunes">
+    <input type="text" id="inpNombrePlantilla" placeholder="Ej. Lunes - Juanjuí">
     <div class="row2" style="margin-top:14px">
       <button class="btn btn-sec" type="button" onclick="cerrarModalPlantilla()">Cancelar</button>
       <button class="btn btn-morado" type="button" id="btnConfirmarPlantilla">Guardar</button>
     </div>
+  </div>
+</div>
+
+<!-- Modal configuración GPS 24/7 en segundo plano (SOLO ADMIN) -->
+<div class="overlay" id="modalGps24">
+  <div class="box" style="text-align:left">
+    <h3 style="margin:0 0 6px">📡 Ubicación 24/7 en segundo plano</h3>
+    <p class="muted" style="margin:0 0 10px;font-size:13px">
+      Mientras el preventista tenga la web abierta, su ubicación ya se envía automáticamente cada 20 s (y se guarda sin internet).
+      Para ver su ubicación <b>incluso cuando cierre el navegador o bloquee el celular</b>, instala la app gratuita <b>Traccar Client</b> en su celular y pega este enlace:
+    </p>
+    <div id="gps24Contenido"></div>
+    <ol style="font-size:12px;color:var(--suave);padding-left:18px;margin:10px 0 14px;line-height:1.5">
+      <li>Instala <b>Traccar Client</b> (gratis en Play Store / App Store) en el celular del preventista.</li>
+      <li>En <b>Identificador del dispositivo</b> pon el ID del preventista (ej. <code>preventa1</code>).</li>
+      <li>En <b>URL del servidor</b> pega el enlace de arriba y pon frecuencia <b>30 segundos</b>.</li>
+      <li>Activa el interruptor <b>Estado del servicio</b> y concede permiso de ubicación <b>"Permitir todo el tiempo"</b>.</li>
+    </ol>
+    <button class="btn btn-azul" type="button" onclick="$('modalGps24').classList.remove('show')">Entendido</button>
   </div>
 </div>
 
@@ -344,14 +498,35 @@ const S = {
   miPos: null,             // { lat, lng, acc, t } para preventista en ruta
   ultimoGpsEnviado: null,
   selId: null,             // cliente abierto en la ficha
-  editTplId: null,         // admin: id de ruta guardada que está editando (null = editando ruta de hoy)
+  editTplId: null,         // admin: id de ruta guardada que está editando en pestaña Ruta
   telClienteId: null,      // id del cliente cuyo teléfono se está editando
-  tplConActuales: false,   // si al crear plantilla copia los clientes de la ruta actual
+  tplOrigen: 'vacio',      // 'vacio' | 'actual' | 'mapa'
+  tplMapaIds: [],          // ids temporales para guardar desde el mapa
   tab: 'mapa',
+
+  // Estado del Explorador y Previsualización en el Mapa (Admin)
+  explorerOpen: false,
+  previewTplId: null,      // id de plantilla en vista previa en mapa
+  mapDistrito: '',
+  mapZona: '',             // '' = apagado, '__TODAS__' = todos, o nombre exacto de zona
+  mapBuscar: '',
+  mapSelIds: new Set(),    // selección múltiple en borrador sobre el mapa
+  drawMode: false,         // modo arrastrar rectángulo en mapa
+  tapMultiMode: false,     // modo tocar pines para selección múltiple
+
+  // GPS continuo y Wake Lock (Preventista)
+  gpsWatchId: null,
+  gpsIntervalId: null,
+  wakeLock: null,
+  wakeWanted: true,
+  deferredInstall: null,
+  miCentroInicial: false,
 };
+
 const $ = (id) => document.getElementById(id);
 const TZ = 'America/Lima';
 const CENTRO_DEFECTO = [-7.06, -76.58];
+const GPS_QUEUE_KEY = 'da_preventa_gps_queue_v1';
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
 function hora(iso) { return iso ? new Date(iso).toLocaleTimeString('es-PE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }) : '—'; }
@@ -360,6 +535,25 @@ function dur(ms) {
   const m = Math.round(ms / 60000);
   if (m < 60) return m + ' min';
   return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+}
+function haceTexto(iso) {
+  if (!iso) return 'sin señal';
+  const diff = Math.max(0, Date.now() - new Date(iso).getTime());
+  const seg = Math.round(diff / 1000);
+  if (seg < 60) return `hace ${seg} s`;
+  const min = Math.round(seg / 60);
+  if (min < 60) return `hace ${min} min`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `hoy ${hora(iso)}`;
+  const d = new Date(iso);
+  return d.toLocaleDateString('es-PE', { timeZone: TZ, day: '2-digit', month: '2-digit' }) + ' ' + hora(iso);
+}
+function estadoGpsEdad(iso) {
+  if (!iso) return 'off';
+  const diffMin = (Date.now() - new Date(iso).getTime()) / 60000;
+  if (diffMin <= 3) return 'live';
+  if (diffMin <= 30) return 'recent';
+  return 'off';
 }
 function fechaBonita(f) {
   const [y, m, d] = f.split('-').map(Number);
@@ -371,9 +565,30 @@ function distM(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-function toast(msg, ms = 2600) {
+function toast(msg, ms = 2800) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+// =============================================================================
+// PWA SERVICE WORKER + INSTALAR APP
+// =============================================================================
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw-preventa.js').catch(() => {});
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  S.deferredInstall = e;
+  if ($('btnInstallPwa')) $('btnInstallPwa').style.display = '';
+});
+if ($('btnInstallPwa')) {
+  $('btnInstallPwa').onclick = async () => {
+    if (!S.deferredInstall) return;
+    S.deferredInstall.prompt();
+    await S.deferredInstall.userChoice.catch(() => {});
+    S.deferredInstall = null;
+    $('btnInstallPwa').style.display = 'none';
+  };
 }
 
 // =============================================================================
@@ -403,7 +618,7 @@ async function api(method, body) {
   return json;
 }
 
-async function cargar() {
+async function cargar(silencioso = false) {
   const d = await api('GET');
   S.data = d;
   d.porId = new Map(d.bodegas.map(b => [b.id, b]));
@@ -412,10 +627,9 @@ async function cargar() {
   d.ocupadasSet = new Set(d.ocupadas);
   d.asigMap = new Map(Object.entries(d.asignaciones || {}));
   d.plantillas = d.plantillas || [];
-  if (S.editTplId && !d.plantillas.some(p => p.id === S.editTplId)) {
-    S.editTplId = null;
-  }
-  pintarTodo();
+  if (S.editTplId && !d.plantillas.some(p => p.id === S.editTplId)) S.editTplId = null;
+  if (S.previewTplId && !d.plantillas.some(p => p.id === S.previewTplId)) S.previewTplId = null;
+  pintarTodo(silencioso);
 }
 
 async function accion(body, msgOk) {
@@ -444,37 +658,60 @@ function abrirModalTel(bodegaId) {
   $('modalTel').classList.add('show');
   setTimeout(() => $('inpTelModal').focus(), 60);
 }
-
-function cerrarModalTel() {
-  S.telClienteId = null;
-  $('modalTel').classList.remove('show');
-}
+function cerrarModalTel() { S.telClienteId = null; $('modalTel').classList.remove('show'); }
 
 $('btnGuardarTel').onclick = async () => {
   const id = S.telClienteId;
   if (!id) return;
   const tel = $('inpTelModal').value.trim();
   const btn = $('btnGuardarTel');
-  btn.disabled = true;
-  btn.textContent = 'Guardando…';
+  btn.disabled = true; btn.textContent = 'Guardando…';
   try {
     const r = await accion(
       { action: 'telefono', bodegaId: id, telefono: tel },
       tel ? '📞 Teléfono guardado en todo el sistema' : '📞 Teléfono actualizado'
     );
-    if (r) {
-      cerrarModalTel();
-      if (S.selId === id) abrirFicha(id, true);
-    }
+    if (r) { cerrarModalTel(); if (S.selId === id) abrirFicha(id, true); }
   } finally {
-    btn.disabled = false;
-    btn.textContent = '💾 Guardar';
+    btn.disabled = false; btn.textContent = '💾 Guardar';
   }
 };
+$('inpTelModal').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnGuardarTel').click(); } });
 
-$('inpTelModal').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); $('btnGuardarTel').click(); }
-});
+// =============================================================================
+// MODAL CONFIGURACIÓN GPS 24/7 (ADMIN)
+// =============================================================================
+function abrirModalGps24() {
+  const d = S.data;
+  if (!d || !d.esAdmin) return;
+  const origin = location.origin;
+  const html = d.vendedores.map(v => {
+    const key = d.gpsTokens?.[v.id] || '';
+    const url = `${origin}/api/preventa/gps?key=${key}`;
+    const ult = d.ultimasUbicaciones?.[v.id];
+    const est = estadoGpsEdad(ult?.createdAt);
+    const estTxt = ult ? `${est === 'live' ? '🟢 En vivo' : '🟡 Última señal'} · ${haceTexto(ult.createdAt)}` : '⚪ Sin señal aún';
+    return `<div style="border:1px solid var(--borde);border-radius:10px;padding:10px;margin-bottom:8px;background:#fafbfc">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+        <b>👤 ${esc(v.nombre)} <small style="color:var(--suave)">(ID: ${esc(v.id)})</small></b>
+        <small style="font-weight:700">${estTxt}</small>
+      </div>
+      <div class="code-box">${esc(url)}</div>
+      <button type="button" class="btn-mini add" onclick="copiarTexto('${esc(url)}','Enlace de ${esc(v.nombre)} copiado')">📋 Copiar URL del servidor</button>
+    </div>`;
+  }).join('');
+  $('gps24Contenido').innerHTML = html;
+  $('modalGps24').classList.add('show');
+}
+$('btnGps24').onclick = abrirModalGps24;
+
+function copiarTexto(txt, msg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => toast('✅ ' + msg)).catch(() => prompt('Copia este enlace:', txt));
+  } else {
+    prompt('Copia este enlace:', txt);
+  }
+}
 
 // =============================================================================
 // CABECERA / BARRA DE ADMIN
@@ -487,13 +724,20 @@ function pintarCabecera() {
   $('lblFecha').textContent = fechaBonita(d.fecha) + (d.fecha === d.hoy ? ' · hoy' : '');
   $('btnPos').style.display = esAdmin ? '' : 'none';
   $('lblNavRuta').textContent = esAdmin ? 'Armar ruta' : 'Clientes';
+  $('btnToggleExplorer').style.display = esAdmin ? '' : 'none';
+  $('pvGpsBar').classList.toggle('show', !esAdmin);
 
-  // Barra de selección de vendedor para Admin (BILO)
+  // Barra de selección de vendedor para Admin (BILO) con indicador GPS en vivo
   $('adminBar').style.display = esAdmin ? 'flex' : 'none';
   if (esAdmin) {
     $('vendedorPills').innerHTML = d.vendedores.map(v => {
       const active = (v.id === d.vendedor.id) ? 'active' : '';
-      return `<button class="v-pill ${active}" onclick="cambiarVendedorAdmin('${v.id}')">👤 ${esc(v.nombre)}</button>`;
+      const ult = d.ultimasUbicaciones?.[v.id];
+      const est = estadoGpsEdad(ult?.createdAt);
+      const title = ult ? `Última ubicación: ${haceTexto(ult.createdAt)}` : 'Sin GPS registrado';
+      return `<button class="v-pill ${active}" title="${esc(title)}" onclick="cambiarVendedorAdmin('${v.id}')">
+        <span class="v-dot ${est}"></span>${esc(v.nombre)}
+      </button>`;
     }).join('');
   }
 
@@ -501,7 +745,7 @@ function pintarCabecera() {
   const b = $('banner');
   let msg = '';
   if (esAdmin) {
-    msg = `Administrando y monitoreando la ruta de <b>${esc(d.vendedor.nombre)}</b> (${esc(fechaBonita(d.fecha))}).`;
+    msg = `Viendo a <b>${esc(d.vendedor.nombre)}</b> (${esc(fechaBonita(d.fecha))}).`;
     if (d.cerradaAt) msg += ` · 🔒 Jornada cerrada a las ${hora(d.cerradaAt)}`;
   } else if (d.fecha !== d.hoy) {
     msg = `Estás viendo tu historial del ${esc(fechaBonita(d.fecha))}. <a onclick="volverAHoy()">Volver a hoy</a>`;
@@ -514,26 +758,30 @@ function pintarCabecera() {
 
 function cambiarVendedorAdmin(vid) {
   S.vendedorSel = vid;
-  primerEncuadre = true;
+  primerEncuadre = !hayModoExploracion();
   cargar();
 }
 
 function volverAHoy() { S.fechaSel = null; $('hFecha').value = S.data.hoy; cargar(); }
 
 // =============================================================================
-// MAPA EN TIEMPO REAL
+// MAPA EN TIEMPO REAL + PREVISUALIZACIÓN Y ASIGNACIÓN DIRECTA EN MAPA
 // =============================================================================
-const map = L.map('map', { zoomControl: false }).setView(CENTRO_DEFECTO, 13);
+const map = L.map('map', { zoomControl: false, preferCanvas: true }).setView(CENTRO_DEFECTO, 13);
 L.control.zoom({ position: 'bottomleft' }).addTo(map);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
-const capaBodegas = L.layerGroup().addTo(map);
-let miMarker = null, miCirculo = null, vendorMarker = null, primerEncuadre = true;
+
+const canvasRenderer = L.canvas({ padding: 0.5 });
+const capaRuta = L.layerGroup().addTo(map);
+const capaPreview = L.layerGroup().addTo(map);
+const capaVendedores = L.layerGroup().addTo(map);
+let miMarker = null, miCirculo = null, primerEncuadre = true;
 
 function icono(estado, n, sel) {
   return L.divIcon({
     className: '',
     html: `<div class="pin ${estado}${sel ? ' sel' : ''}"><span>${n}</span></div>`,
-    iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28],
+    iconSize: [28, 28], iconAnchor: [14, 28], popupAnchor: [0, -26],
   });
 }
 
@@ -542,97 +790,659 @@ function bodegasDeRuta() {
   return d.ruta.map((r, i) => ({ ...d.porId.get(r.bodegaId), n: i + 1 })).filter(b => b.id);
 }
 
+function hayModoExploracion() {
+  return !!(S.data?.esAdmin && (S.previewTplId || S.mapDistrito || S.mapZona || S.mapBuscar.trim() || S.mapSelIds.size > 0));
+}
+
+function bodegasEnExploracion() {
+  const d = S.data;
+  if (!d || !d.esAdmin) return [];
+  if (S.previewTplId) {
+    const tpl = d.plantillas.find(p => p.id === S.previewTplId);
+    if (!tpl) return [];
+    return tpl.bodegaIds.map((id, i) => ({ ...d.porId.get(id), previewIdx: i + 1 })).filter(b => b.id);
+  }
+  const q = S.mapBuscar.trim().toLowerCase();
+  if (!S.mapDistrito && !S.mapZona && !q) {
+    if (S.mapSelIds.size > 0) {
+      return d.bodegas.filter(b => S.mapSelIds.has(b.id) || d.enRuta.has(b.id));
+    }
+    return [];
+  }
+  return d.bodegas.filter(b => {
+    if (S.mapDistrito && b.distrito !== S.mapDistrito) return false;
+    if (S.mapZona && S.mapZona !== '__TODAS__' && b.zona !== S.mapZona) return false;
+    if (q && !(
+      b.nombre.toLowerCase().includes(q) ||
+      (b.telefono && b.telefono.toLowerCase().includes(q)) ||
+      b.zona.toLowerCase().includes(q) ||
+      b.direccion.toLowerCase().includes(q)
+    )) return false;
+    return true;
+  });
+}
+
+function colorEstadoCliente(b) {
+  const d = S.data;
+  if (S.mapSelIds.has(b.id)) return { cls: 'picked', fill: '#f97316', stroke: '#ffffff', radius: 9 };
+  if (d.checkPor.has(b.id)) return { cls: 'o', fill: '#22a447', stroke: '#ffffff', radius: 7 };
+  if (d.enRuta.has(b.id)) return { cls: 'p', fill: '#f5b301', stroke: '#ffffff', radius: 7 };
+  if (S.previewTplId) return { cls: 'pv', fill: '#7e22ce', stroke: '#ffffff', radius: 7 };
+  if (d.ocupadasSet.has(b.id)) return { cls: 'other', fill: '#64748b', stroke: '#ffffff', radius: 6.5 };
+  return { cls: 'free', fill: '#0284c7', stroke: '#ffffff', radius: 6.5 };
+}
+
+function alTocarClienteMapa(id) {
+  if (S.data?.esAdmin && S.tapMultiMode) {
+    if (S.mapSelIds.has(id)) S.mapSelIds.delete(id);
+    else S.mapSelIds.add(id);
+    pintarPines();
+    pintarBarraPreview();
+    return;
+  }
+  abrirFicha(id);
+}
+
+function crearMarcadorCliente(b, usarCanvas, etiquetaNum) {
+  const st = colorEstadoCliente(b);
+  const label = `${etiquetaNum ? etiquetaNum + '. ' : ''}${b.nombre}${b.telefono ? ' · 📞 ' + b.telefono : ''}`;
+  if (usarCanvas && !S.mapSelIds.has(b.id) && S.selId !== b.id) {
+    const m = L.circleMarker([b.lat, b.lng], {
+      renderer: canvasRenderer,
+      radius: st.radius,
+      fillColor: st.fill,
+      color: st.stroke,
+      weight: 1.8,
+      fillOpacity: 0.92,
+      bubblingMouseEvents: false,
+    });
+    m.bindTooltip(label);
+    m.on('click', () => alTocarClienteMapa(b.id));
+    return m;
+  }
+  const txt = S.mapSelIds.has(b.id) ? '✓' : (etiquetaNum || '•');
+  const m = L.marker([b.lat, b.lng], {
+    icon: icono(st.cls, txt, S.selId === b.id),
+    zIndexOffset: S.mapSelIds.has(b.id) ? 900 : (st.cls === 'o' ? 100 : 500),
+  });
+  m.bindTooltip(label);
+  m.on('click', () => alTocarClienteMapa(b.id));
+  return m;
+}
+
 function pintarPines() {
   const d = S.data;
-  capaBodegas.clearLayers();
+  capaRuta.clearLayers();
+  capaPreview.clearLayers();
+
+  const rutaLista = bodegasDeRuta();
   let pend = 0, ofre = 0;
-  bodegasDeRuta().forEach(b => {
-    const hecho = d.checkPor.has(b.id);
-    hecho ? ofre++ : pend++;
-    if (b.lat == null) return;
-    const m = L.marker([b.lat, b.lng], { icon: icono(hecho ? 'o' : 'p', b.n, S.selId === b.id), zIndexOffset: hecho ? 0 : 500 });
-    m.bindTooltip(`${b.n}. ${b.nombre}${b.telefono ? ' · 📞 ' + b.telefono : ''}`);
-    m.on('click', () => abrirFicha(b.id));
-    m.addTo(capaBodegas);
-  });
+  rutaLista.forEach(b => { d.checkPor.has(b.id) ? ofre++ : pend++; });
   $('cPend').textContent = pend;
   $('cOfre').textContent = ofre;
+
+  if (hayModoExploracion()) {
+    const listaExp = bodegasEnExploracion();
+    const conCoords = listaExp.filter(b => b.lat != null);
+    const usarCanvas = conCoords.length > 120;
+
+    // Si estamos previsualizando una ruta guardada, dibujar línea guía punteada
+    if (S.previewTplId && conCoords.length > 1) {
+      L.polyline(conCoords.map(b => [b.lat, b.lng]), {
+        color: '#7e22ce', weight: 3, opacity: 0.65, dashArray: '6 8', interactive: false,
+      }).addTo(capaPreview);
+    }
+
+    conCoords.forEach(b => {
+      const num = S.previewTplId ? b.previewIdx : (d.enRuta.get(b.id) || '');
+      crearMarcadorCliente(b, usarCanvas, num).addTo(capaPreview);
+    });
+    return;
+  }
+
+  // Modo normal: solo los clientes de la ruta actual del vendedor
+  const conCoords = rutaLista.filter(b => b.lat != null);
+  const usarCanvas = conCoords.length > 140;
+  conCoords.forEach(b => {
+    crearMarcadorCliente(b, usarCanvas, b.n).addTo(capaRuta);
+  });
+}
+
+function obtenerUltimaPosVendedor(vid) {
+  const d = S.data;
+  if (!d) return null;
+  if (vid === d.vendedor?.id && d.gps && d.gps.length > 0) {
+    const ult = d.gps[d.gps.length - 1];
+    return { lat: ult.lat, lng: ult.lng, createdAt: ult.createdAt, fecha: d.fecha };
+  }
+  return d.ultimasUbicaciones?.[vid] || (vid === d.vendedor?.id ? d.ultimaUbicacion : null) || null;
+}
+
+function pintarVendedoresEnMapa() {
+  const d = S.data;
+  capaVendedores.clearLayers();
+  if (!d.esAdmin) return;
+
+  const selVid = d.vendedor.id;
+  const selPos = obtenerUltimaPosVendedor(selVid);
+
+  // Mostrar también a los demás preventistas si tienen ubicación conocida
+  d.vendedores.forEach(v => {
+    const pos = obtenerUltimaPosVendedor(v.id);
+    if (!pos) return;
+    const esSel = v.id === selVid;
+    const est = estadoGpsEdad(pos.createdAt);
+    const ll = [pos.lat, pos.lng];
+    const mk = L.marker(ll, {
+      zIndexOffset: esSel ? 1500 : 1200,
+      icon: L.divIcon({
+        className: '',
+        html: `<div class="pin-vendor ${esSel ? (est === 'live' ? 'live' : '') : 'other-v'}" title="${esc(v.nombre)}">🛵</div>`,
+        iconSize: esSel ? [36, 36] : [30, 30],
+        iconAnchor: esSel ? [18, 18] : [15, 15],
+      }),
+    }).addTo(capaVendedores);
+
+    const estadoLbl = est === 'live' ? '🟢 En vivo' : est === 'recent' ? '🟡 Reciente' : '⚪ Última ubicación';
+    mk.bindTooltip(`<b>${esc(v.nombre)}</b> · ${haceTexto(pos.createdAt)}`);
+    mk.bindPopup(`<b>🛵 ${esc(v.nombre)}</b><br>${estadoLbl} (${haceTexto(pos.createdAt)})`);
+  });
+
+  // Actualizar chip superior de GPS del vendedor seleccionado
+  if (selPos) {
+    const est = estadoGpsEdad(selPos.createdAt);
+    const dotCls = est === 'live' ? 'live' : est === 'recent' ? 'p' : 'off';
+    const txtEstado = est === 'live' ? 'En vivo' : haceTexto(selPos.createdAt);
+    $('gpsStatus').innerHTML = `<span class="dot ${dotCls}"></span>${esc(d.vendedor.nombre)} · ${esc(txtEstado)}`;
+  } else {
+    $('gpsStatus').innerHTML = `<span class="dot off"></span>${esc(d.vendedor.nombre)} (sin GPS aún)`;
+  }
 }
 
 function pintarMapa() {
   const d = S.data;
   pintarPines();
+  pintarVendedoresEnMapa();
+  pintarControlesExplorador();
+  pintarBarraPreview();
+
   const lista = bodegasDeRuta();
-  const pts = lista.filter(b => b.lat != null).map(b => [b.lat, b.lng]);
-
-  // Si es Admin: mostrar en el mapa la última posición GPS del vendedor
-  if (d.esAdmin) {
-    if (d.gps && d.gps.length > 0) {
-      const ult = d.gps[d.gps.length - 1];
-      const ll = [ult.lat, ult.lng];
-      pts.push(ll);
-      const ultHora = hora(ult.createdAt);
-      if (!vendorMarker) {
-        vendorMarker = L.marker(ll, {
-          icon: L.divIcon({
-            className: '',
-            html: `<div class="pin-vendor" title="${esc(d.vendedor.nombre)}">🛵</div>`,
-            iconSize: [34, 34], iconAnchor: [17, 17],
-          })
-        }).addTo(map);
-      } else {
-        vendorMarker.setLatLng(ll);
-        if (!map.hasLayer(vendorMarker)) vendorMarker.addTo(map);
-      }
-      vendorMarker.bindPopup(`<b>${esc(d.vendedor.nombre)}</b><br>Última ubicación: ${ultHora}`).openPopup();
-      $('gpsStatus').innerHTML = `<span class="dot v"></span>${esc(d.vendedor.nombre)} (${ultHora})`;
-    } else {
-      if (vendorMarker && map.hasLayer(vendorMarker)) map.removeLayer(vendorMarker);
-      $('gpsStatus').innerHTML = `<span class="dot y"></span>${esc(d.vendedor.nombre)} (sin GPS aún)`;
-    }
-  }
-
-  // Mensaje si no hay clientes en ruta
   const empty = $('emptyMap');
-  if (!lista.length) {
+  if (!lista.length && !hayModoExploracion()) {
     empty.style.display = '';
     if (d.esAdmin) {
-      $('emptyMsg').textContent = `Aún no has asignado clientes a ${d.vendedor.nombre} para hoy.`;
-      $('btnArmarDesdeMapa').style.display = '';
-      $('btnArmarDesdeMapa').textContent = 'Asignar ruta ahora';
+      $('emptyMsg').textContent = `${d.vendedor.nombre} aún no tiene clientes asignados hoy.`;
+      $('emptyActions').style.display = 'flex';
     } else {
-      $('emptyMsg').textContent = 'Aún no tienes clientes asignados para hoy. El administrador asignará tu ruta.';
-      $('btnArmarDesdeMapa').style.display = 'none';
+      $('emptyMsg').textContent = 'Aún no tienes clientes asignados hoy. Tu ubicación GPS ya está activa.';
+      $('emptyActions').style.display = 'none';
     }
   } else {
     empty.style.display = 'none';
   }
 
-  if (primerEncuadre && pts.length) {
-    map.fitBounds(pts, { padding: [50, 50], maxZoom: 16 });
-    primerEncuadre = false;
+  if (primerEncuadre) {
+    const pts = lista.filter(b => b.lat != null).map(b => [b.lat, b.lng]);
+    if (d.esAdmin) {
+      const selPos = obtenerUltimaPosVendedor(d.vendedor.id);
+      if (selPos) pts.push([selPos.lat, selPos.lng]);
+    } else if (S.miPos) {
+      pts.push([S.miPos.lat, S.miPos.lng]);
+    }
+    if (pts.length) {
+      map.fitBounds(pts, { padding: [50, 50], maxZoom: 16 });
+      primerEncuadre = false;
+    }
   }
   if (S.selId) abrirFicha(S.selId, true);
 }
 
+function encuadrarPuntos(bodegas) {
+  const pts = bodegas.filter(b => b.lat != null).map(b => [b.lat, b.lng]);
+  if (pts.length === 1) map.setView(pts[0], 16);
+  else if (pts.length > 1) map.fitBounds(pts, { padding: [60, 120], maxZoom: 16 });
+}
+
 function verTodo() {
   const d = S.data;
+  if (hayModoExploracion()) {
+    const exp = bodegasEnExploracion();
+    if (exp.length) { encuadrarPuntos(exp); return; }
+  }
   const pts = bodegasDeRuta().filter(b => b.lat != null).map(b => [b.lat, b.lng]);
   if (!d.esAdmin && S.miPos) pts.push([S.miPos.lat, S.miPos.lng]);
-  if (d.esAdmin && d.gps && d.gps.length) {
-    const ult = d.gps[d.gps.length - 1];
-    pts.push([ult.lat, ult.lng]);
+  if (d.esAdmin) {
+    const selPos = obtenerUltimaPosVendedor(d.vendedor.id);
+    if (selPos) pts.push([selPos.lat, selPos.lng]);
   }
   if (pts.length) map.fitBounds(pts, { padding: [50, 50], maxZoom: 16 });
 }
 
-// ---- Ficha de cliente/bodega (muestra Nombre, Teléfono y opción de agregar/cambiar teléfono) ----
+// =============================================================================
+// CONTROLES DE EXPLORACIÓN, PREVISUALIZACIÓN Y ASIGNACIÓN EN MAPA (ADMIN)
+// =============================================================================
+function pintarControlesExplorador() {
+  const d = S.data;
+  if (!d || !d.esAdmin) {
+    $('mapExplorer').classList.remove('show');
+    return;
+  }
+
+  $('mapExplorer').classList.toggle('show', S.explorerOpen);
+  $('btnToggleExplorer').classList.toggle('active', S.explorerOpen || hayModoExploracion());
+  $('btnToggleExplorer').textContent = hayModoExploracion() ? '🗺️ Vista previa activa' : '🗺️ Previsualizar / Asignar rutas';
+
+  // 1. Select de Rutas Guardadas
+  const selP = $('mapSelPlantilla');
+  selP.innerHTML = '<option value="">-- Elegir ruta guardada para ver en mapa --</option>' +
+    (d.plantillas || []).map(p => `<option value="${p.id}">📌 ${esc(p.nombre)} (${p.bodegaIds.length} clientes)</option>`).join('');
+  selP.value = S.previewTplId ? String(S.previewTplId) : '';
+
+  // 2. Select de Distritos
+  const distCuenta = {};
+  d.bodegas.forEach(b => {
+    const dist = b.distrito || 'SIN DISTRITO';
+    distCuenta[dist] = (distCuenta[dist] || 0) + 1;
+  });
+  const distritos = Object.keys(distCuenta).sort((a, b) => a.localeCompare(b));
+  const selD = $('mapSelDistrito');
+  selD.innerHTML = '<option value="">Todos los distritos</option>' +
+    distritos.map(x => `<option value="${esc(x)}">${esc(x)} (${distCuenta[x]})</option>`).join('');
+  selD.value = S.mapDistrito;
+
+  // 3. Select de Zonas (filtradas por distrito si aplica)
+  const zonaCuenta = {};
+  d.bodegas.forEach(b => {
+    if (S.mapDistrito && (b.distrito || 'SIN DISTRITO') !== S.mapDistrito) return;
+    zonaCuenta[b.zona] = (zonaCuenta[b.zona] || 0) + 1;
+  });
+  const zonas = Object.keys(zonaCuenta).sort((a, b) => a.localeCompare(b));
+  const selZ = $('mapSelZona');
+  selZ.innerHTML = '<option value="">-- Elegir zona en mapa --</option>' +
+    `<option value="__TODAS__">🌐 Ver todos (${d.bodegas.length})</option>` +
+    zonas.map(z => `<option value="${esc(z)}">${esc(z)} (${zonaCuenta[z]})</option>`).join('');
+  selZ.value = S.mapZona;
+
+  $('mapBuscar').value = S.mapBuscar;
+  $('btnDrawSelect').classList.toggle('active', S.drawMode);
+  $('btnTapMulti').classList.toggle('active', S.tapMultiMode);
+  $('btnVerTodosMapa').classList.toggle('active', S.mapZona === '__TODAS__' && !S.previewTplId);
+}
+
+function pintarBarraPreview() {
+  const d = S.data;
+  const bar = $('previewBar');
+  const btns = $('mapBtns');
+  if (!d || !d.esAdmin || !hayModoExploracion()) {
+    bar.classList.remove('show');
+    btns.classList.remove('raised');
+    return;
+  }
+
+  const puedeEditar = d.puedeEditarRuta;
+  const vNom = esc(d.vendedor.nombre);
+  const leyenda = `<div class="pb-legend">
+    <span><i class="lg-dot" style="background:var(--amarillo)"></i>En ruta</span>
+    <span><i class="lg-dot" style="background:var(--verde)"></i>Visitado</span>
+    <span><i class="lg-dot" style="background:var(--celeste)"></i>Disponible</span>
+    <span><i class="lg-dot" style="background:#64748b"></i>Otro vend.</span>
+    <span><i class="lg-dot" style="background:var(--naranja)"></i>Seleccionado</span>
+  </div>`;
+
+  // Caso 1: Selección manual (por área dibujada o toques múltiples)
+  if (S.mapSelIds.size > 0) {
+    const selArr = Array.from(S.mapSelIds);
+    const enMiRutaSinCheck = selArr.filter(id => d.enRuta.has(id) && !d.checkPor.has(id));
+    bar.innerHTML = `
+      <div class="pb-top">
+        <div>
+          <div class="pb-title">☑️ ${selArr.length} cliente(s) seleccionados en el mapa</div>
+          <div class="pb-sub">Asígnalos directo a <b>${vNom}</b> o guárdalos como una ruta fija.</div>
+        </div>
+        <button type="button" class="btn-mini off" onclick="limpiarSeleccionMapa()">Limpiar</button>
+      </div>
+      ${leyenda}
+      <div class="pb-actions">
+        <button type="button" class="btn-verde" ${!puedeEditar ? 'disabled' : ''} onclick="asignarSeleccionMapa()">📲 Asignar (${selArr.length}) a ${vNom}</button>
+        <button type="button" class="btn-morado" onclick="guardarSeleccionMapaComoRuta()">💾 Guardar ruta</button>
+        ${enMiRutaSinCheck.length ? `<button type="button" class="btn-rojo" ${!puedeEditar ? 'disabled' : ''} onclick="quitarSeleccionMapa()">➖ Quitar (${enMiRutaSinCheck.length})</button>` : ''}
+      </div>`;
+    bar.classList.add('show');
+    btns.classList.add('raised');
+    return;
+  }
+
+  // Caso 2: Vista previa de una Ruta Guardada (Plantilla)
+  if (S.previewTplId) {
+    const tpl = d.plantillas.find(p => p.id === S.previewTplId);
+    if (!tpl) { bar.classList.remove('show'); return; }
+    const lista = bodegasEnExploracion();
+    const conGps = lista.filter(b => b.lat != null).length;
+    bar.innerHTML = `
+      <div class="pb-top">
+        <div>
+          <div class="pb-title">👁️ Vista previa: "${esc(tpl.nombre)}"</div>
+          <div class="pb-sub">${lista.length} cliente(s) (${conGps} con GPS) · Destino: <b>${vNom}</b></div>
+        </div>
+        <button type="button" class="btn-mini off" onclick="salirVistaPreviaMapa()">✕ Cerrar</button>
+      </div>
+      ${leyenda}
+      <div class="pb-actions">
+        <button type="button" class="btn-verde" ${!puedeEditar ? 'disabled' : ''} onclick="asignarPlantillaDesdeMapa(${tpl.id}, true)">📲 Asignar a ${vNom}</button>
+        <button type="button" class="btn-azul" ${!puedeEditar ? 'disabled' : ''} onclick="asignarPlantillaDesdeMapa(${tpl.id}, false)">➕ Sumar a ruta</button>
+      </div>`;
+    bar.classList.add('show');
+    btns.classList.add('raised');
+    return;
+  }
+
+  // Caso 3: Vista previa por Distrito / Zona / Búsqueda / Todos
+  const lista = bodegasEnExploracion();
+  const libres = lista.filter(b => !d.enRuta.has(b.id) && !d.ocupadasSet.has(b.id));
+  const enOtra = lista.filter(b => d.ocupadasSet.has(b.id));
+  const enMiaSinCheck = lista.filter(b => d.enRuta.has(b.id) && !d.checkPor.has(b.id));
+  const tituloZona = S.mapZona && S.mapZona !== '__TODAS__'
+    ? S.mapZona
+    : S.mapDistrito
+      ? `Distrito: ${S.mapDistrito}`
+      : S.mapBuscar.trim()
+        ? `Búsqueda: "${S.mapBuscar.trim()}"`
+        : 'Todos los clientes';
+
+  bar.innerHTML = `
+    <div class="pb-top">
+      <div>
+        <div class="pb-title">👁️ ${esc(tituloZona)} (${lista.length})</div>
+        <div class="pb-sub">${libres.length} libres · ${enMiaSinCheck.length} en ${vNom}${enOtra.length ? ` · ${enOtra.length} en otro vendedor` : ''}</div>
+      </div>
+      <button type="button" class="btn-mini off" onclick="salirVistaPreviaMapa()">✕ Cerrar</button>
+    </div>
+    ${leyenda}
+    <div class="pb-actions">
+      <button type="button" class="btn-verde" ${(!puedeEditar || !libres.length) ? 'disabled' : ''} onclick="asignarVistaActualMapa(false)">📲 Asignar libres (${libres.length})</button>
+      ${enOtra.length ? `<button type="button" class="btn-naranja" ${!puedeEditar ? 'disabled' : ''} onclick="asignarVistaActualMapa(true)">🔁 Asignar todos (${libres.length + enOtra.length})</button>` : ''}
+      <button type="button" class="btn-morado" ${!lista.length ? 'disabled' : ''} onclick="guardarVistaMapaComoRuta()">💾 Guardar ruta</button>
+    </div>`;
+  bar.classList.add('show');
+  btns.classList.add('raised');
+}
+
+function salirVistaPreviaMapa() {
+  S.previewTplId = null;
+  S.mapDistrito = '';
+  S.mapZona = '';
+  S.mapBuscar = '';
+  S.mapSelIds.clear();
+  desactivarDibujo();
+  S.tapMultiMode = false;
+  S.explorerOpen = false;
+  pintarMapa();
+}
+
+function limpiarSeleccionMapa() {
+  S.mapSelIds.clear();
+  pintarPines();
+  pintarBarraPreview();
+}
+
+function previsualizarPlantillaEnMapa(id) {
+  S.previewTplId = id;
+  S.mapDistrito = '';
+  S.mapZona = '';
+  S.mapBuscar = '';
+  S.mapSelIds.clear();
+  S.explorerOpen = false;
+  irTab('mapa');
+  setTimeout(() => {
+    pintarMapa();
+    encuadrarPuntos(bodegasEnExploracion());
+  }, 80);
+}
+
+function previsualizarZonaEnMapa(zona, buscar) {
+  S.previewTplId = null;
+  S.mapDistrito = '';
+  S.mapZona = zona || '__TODAS__';
+  S.mapBuscar = buscar || '';
+  S.mapSelIds.clear();
+  S.explorerOpen = false;
+  irTab('mapa');
+  setTimeout(() => {
+    pintarMapa();
+    encuadrarPuntos(bodegasEnExploracion());
+  }, 80);
+}
+
+async function asignarPlantillaDesdeMapa(id, reemplazar) {
+  const d = S.data;
+  const tpl = (d.plantillas || []).find(p => p.id === id);
+  if (!tpl) return;
+  const r = await accion(
+    { action: 'aplicar_plantilla', plantillaId: id, reemplazar, reasignar: true },
+    res => `✅ "${res.nombre}" asignada a ${d.vendedor.nombre} (${res.totalEnRuta} clientes)`
+  );
+  if (r) {
+    S.previewTplId = null;
+    S.explorerOpen = false;
+    pintarMapa();
+  }
+}
+
+async function asignarVistaActualMapa(incluirOtros) {
+  const d = S.data;
+  const lista = bodegasEnExploracion();
+  const ids = lista
+    .filter(b => incluirOtros ? !d.enRuta.has(b.id) : (!d.enRuta.has(b.id) && !d.ocupadasSet.has(b.id)))
+    .map(b => b.id);
+  if (!ids.length) { toast('No hay clientes disponibles en esta vista'); return; }
+  const r = await accion(
+    { action: 'agregar', bodegaIds: ids, reasignar: !!incluirOtros },
+    res => `✅ ${res.agregadas} cliente(s) asignados a ${d.vendedor.nombre}`
+  );
+  if (r) pintarMapa();
+}
+
+async function asignarSeleccionMapa() {
+  const d = S.data;
+  const ids = Array.from(S.mapSelIds);
+  if (!ids.length) return;
+  const r = await accion(
+    { action: 'agregar', bodegaIds: ids, reasignar: true },
+    res => `✅ ${res.agregadas} cliente(s) asignados a ${d.vendedor.nombre}`
+  );
+  if (r) { S.mapSelIds.clear(); pintarMapa(); }
+}
+
+async function quitarSeleccionMapa() {
+  const d = S.data;
+  const ids = Array.from(S.mapSelIds).filter(id => d.enRuta.has(id) && !d.checkPor.has(id));
+  if (!ids.length) return;
+  if (!confirm(`¿Quitar ${ids.length} cliente(s) de la ruta de ${d.vendedor.nombre}?`)) return;
+  const r = await accion(
+    { action: 'quitar', bodegaIds: ids },
+    res => `Se quitaron ${res.quitadas} cliente(s) de la ruta`
+  );
+  if (r) { S.mapSelIds.clear(); pintarMapa(); }
+}
+
+function guardarSeleccionMapaComoRuta() {
+  const ids = Array.from(S.mapSelIds);
+  if (!ids.length) return;
+  S.tplMapaIds = ids;
+  abrirModalPlantilla('mapa');
+}
+
+function guardarVistaMapaComoRuta() {
+  const ids = bodegasEnExploracion().map(b => b.id);
+  if (!ids.length) return;
+  S.tplMapaIds = ids;
+  abrirModalPlantilla('mapa');
+}
+
+// Eventos del panel explorador en mapa
+$('btnToggleExplorer').onclick = () => {
+  S.explorerOpen = !S.explorerOpen;
+  if (S.explorerOpen) cerrarFicha();
+  pintarControlesExplorador();
+};
+$('btnCerrarExplorer').onclick = () => { S.explorerOpen = false; pintarControlesExplorador(); };
+$('btnExplorarDesdeVacio').onclick = () => { S.explorerOpen = true; pintarControlesExplorador(); };
+
+$('mapSelPlantilla').onchange = () => {
+  const v = parseInt($('mapSelPlantilla').value, 10);
+  S.previewTplId = Number.isFinite(v) ? v : null;
+  if (S.previewTplId) {
+    S.mapDistrito = ''; S.mapZona = ''; S.mapBuscar = ''; S.mapSelIds.clear();
+    S.explorerOpen = false;
+  }
+  pintarMapa();
+  if (S.previewTplId) encuadrarPuntos(bodegasEnExploracion());
+};
+
+$('mapSelDistrito').onchange = () => {
+  S.previewTplId = null;
+  S.mapDistrito = $('mapSelDistrito').value;
+  S.mapZona = '';
+  pintarMapa();
+  if (S.mapDistrito) encuadrarPuntos(bodegasEnExploracion());
+};
+
+$('mapSelZona').onchange = () => {
+  S.previewTplId = null;
+  S.mapZona = $('mapSelZona').value;
+  pintarMapa();
+  if (S.mapZona) encuadrarPuntos(bodegasEnExploracion());
+};
+
+$('mapBuscar').oninput = () => {
+  S.previewTplId = null;
+  S.mapBuscar = $('mapBuscar').value;
+  pintarMapa();
+};
+
+$('btnVerTodosMapa').onclick = () => {
+  S.previewTplId = null;
+  S.mapDistrito = '';
+  S.mapBuscar = '';
+  S.mapZona = (S.mapZona === '__TODAS__') ? '' : '__TODAS__';
+  S.explorerOpen = false;
+  pintarMapa();
+  if (S.mapZona === '__TODAS__') encuadrarPuntos(bodegasEnExploracion());
+};
+
+$('btnTapMulti').onclick = () => {
+  S.tapMultiMode = !S.tapMultiMode;
+  if (S.tapMultiMode) {
+    desactivarDibujo();
+    if (!hayModoExploracion()) S.mapZona = '__TODAS__';
+    cerrarFicha();
+    toast('☑️ Toca los pines en el mapa para seleccionarlos');
+  }
+  pintarMapa();
+};
+
+// =============================================================================
+// HERRAMIENTA "DIBUJAR ÁREA" EN MAPA (MOUSE Y TÁCTIL)
+// =============================================================================
+let drawStart = null;
+function activarDibujo() {
+  if (!hayModoExploracion()) S.mapZona = '__TODAS__';
+  S.drawMode = true;
+  S.tapMultiMode = false;
+  S.explorerOpen = false;
+  cerrarFicha();
+  $('drawLayer').classList.add('active');
+  map.dragging.disable();
+  pintarMapa();
+  toast('⬚ Arrastra un recuadro sobre los clientes que deseas seleccionar');
+}
+function desactivarDibujo() {
+  S.drawMode = false;
+  drawStart = null;
+  $('drawLayer').classList.remove('active');
+  $('drawBox').style.display = 'none';
+  map.dragging.enable();
+}
+$('btnDrawSelect').onclick = () => {
+  if (S.drawMode) { desactivarDibujo(); pintarControlesExplorador(); }
+  else activarDibujo();
+};
+
+const drawLayer = $('drawLayer');
+const drawBox = $('drawBox');
+
+drawLayer.addEventListener('pointerdown', (e) => {
+  if (!S.drawMode) return;
+  const rect = $('map').getBoundingClientRect();
+  drawStart = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  drawBox.style.left = drawStart.x + 'px';
+  drawBox.style.top = drawStart.y + 'px';
+  drawBox.style.width = '0px';
+  drawBox.style.height = '0px';
+  drawBox.style.display = 'block';
+  drawLayer.setPointerCapture(e.pointerId);
+});
+
+drawLayer.addEventListener('pointermove', (e) => {
+  if (!drawStart) return;
+  const rect = $('map').getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const left = Math.min(drawStart.x, x), top = Math.min(drawStart.y, y);
+  const w = Math.abs(x - drawStart.x), h = Math.abs(y - drawStart.y);
+  drawBox.style.left = left + 'px';
+  drawBox.style.top = top + 'px';
+  drawBox.style.width = w + 'px';
+  drawBox.style.height = h + 'px';
+});
+
+drawLayer.addEventListener('pointerup', (e) => {
+  if (!drawStart) return;
+  const rect = $('map').getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const minX = Math.min(drawStart.x, x), maxX = Math.max(drawStart.x, x);
+  const minY = Math.min(drawStart.y, y), maxY = Math.max(drawStart.y, y);
+  drawStart = null;
+  drawBox.style.display = 'none';
+
+  if (maxX - minX < 10 && maxY - minY < 10) {
+    desactivarDibujo();
+    pintarControlesExplorador();
+    return;
+  }
+
+  const nw = map.containerPointToLatLng([minX, minY]);
+  const se = map.containerPointToLatLng([maxX, maxY]);
+  const bounds = L.latLngBounds(nw, se);
+
+  const candidatos = bodegasEnExploracion();
+  let nuevos = 0;
+  candidatos.forEach(b => {
+    if (b.lat != null && bounds.contains([b.lat, b.lng])) {
+      if (!S.mapSelIds.has(b.id)) nuevos++;
+      S.mapSelIds.add(b.id);
+    }
+  });
+
+  desactivarDibujo();
+  pintarMapa();
+  toast(nuevos ? `☑️ ${nuevos} cliente(s) añadidos a la selección (${S.mapSelIds.size} en total)` : 'No se encontraron clientes en esa área');
+});
+
+drawLayer.addEventListener('pointercancel', () => { desactivarDibujo(); pintarControlesExplorador(); });
+
+// =============================================================================
+// FICHA DE CLIENTE / BODEGA
+// =============================================================================
 function abrirFicha(id, soloRefrescar) {
   const d = S.data, b = d.porId.get(id);
   if (!b) return cerrarFicha();
   S.selId = id;
   const chk = d.checkPor.get(id);
   const n = d.enRuta.get(id);
+  const otroVid = d.asigMap ? d.asigMap.get(id) : null;
+  const estaEnOtro = d.esAdmin && d.ocupadasSet.has(id);
 
   let dist = '';
   if (!d.esAdmin && S.miPos && b.lat != null) {
@@ -642,17 +1452,41 @@ function abrirFicha(id, soloRefrescar) {
 
   const nav = b.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}` : null;
   let acciones = '';
+  let badgeEstado = '';
 
-  if (d.puedeMarcar) {
-    if (!d.esAdmin) {
-      acciones = chk
-        ? `<button class="btn btn-sec" onclick="desmarcar('${esc(id)}')">↩️ Deshacer visita (marcado por error)</button>`
-        : `<button class="btn btn-check" id="btnCheck" onclick="marcar('${esc(id)}')">✅ Marcar como Ofrecido / Visitado</button>`;
-    } else {
-      acciones = chk
+  if (chk) {
+    badgeEstado = `<span class="estado o">🟢 Ofrecido · ${hora(chk.createdAt)}</span>`;
+  } else if (n) {
+    badgeEstado = `<span class="estado p">🟡 Pendiente en ruta de ${esc(d.vendedor.nombre)}</span>`;
+  } else if (estaEnOtro) {
+    const otroNom = d.vendedores.find(x => x.id === otroVid)?.nombre || 'otro vendedor';
+    badgeEstado = `<span class="estado morado">🟣 Asignado a ${esc(otroNom)}</span>`;
+  } else {
+    badgeEstado = `<span class="estado free">🔵 Disponible (sin asignar hoy)</span>`;
+  }
+
+  if (d.esAdmin) {
+    if (chk) {
+      acciones = d.puedeMarcar
         ? `<button class="btn btn-sec" onclick="desmarcar('${esc(id)}')">↩️ Quitar marca de visita (Admin)</button>`
-        : `<p class="muted" style="margin:4px 0 8px">El preventista marcará esta visita cuando llegue al cliente.</p>`;
+        : '';
+    } else if (d.puedeEditarRuta) {
+      if (n) {
+        acciones = `<button class="btn btn-rojo" onclick="quitar(['${esc(id)}'])">➖ Quitar de la ruta de ${esc(d.vendedor.nombre)}</button>`;
+      } else if (estaEnOtro) {
+        acciones = `<button class="btn btn-morado" onclick="reasignar(['${esc(id)}'])">🔁 Pasar a ${esc(d.vendedor.nombre)}</button>`;
+      } else {
+        acciones = `<button class="btn btn-verde" onclick="agregar(['${esc(id)}'])">➕ Asignar a ${esc(d.vendedor.nombre)}</button>`;
+      }
+      const yaSel = S.mapSelIds.has(id);
+      acciones += `<div class="row2">
+        <button class="btn ${yaSel ? 'btn-naranja' : 'btn-sec'}" onclick="toggleSelDesdeFicha('${esc(id)}')">${yaSel ? '✓ En selección múltiple' : '☑️ Añadir a selección'}</button>
+      </div>`;
     }
+  } else if (d.puedeMarcar) {
+    acciones = chk
+      ? `<button class="btn btn-sec" onclick="desmarcar('${esc(id)}')">↩️ Deshacer visita (marcado por error)</button>`
+      : `<button class="btn btn-check" id="btnCheck" onclick="marcar('${esc(id)}')">✅ Marcar como Ofrecido / Visitado</button>`;
   }
 
   const bloqueTelefono = b.telefono
@@ -681,7 +1515,7 @@ function abrirFicha(id, soloRefrescar) {
     </div>
     ${bloqueTelefono}
     <div class="meta">
-      ${chk ? `<span class="estado o">🟢 Ofrecido · ${hora(chk.createdAt)}</span>` : `<span class="estado p">🟡 Pendiente de visita</span>`}
+      ${badgeEstado}
       <br>📍 Zona: <b>${esc(b.zona)}</b>${b.direccion ? ' · ' + esc(b.direccion) : ''}${dist}
       ${b.lat == null ? '<br>⚠️ Este cliente no tiene coordenadas GPS registradas' : ''}
     </div>
@@ -692,6 +1526,14 @@ function abrirFicha(id, soloRefrescar) {
     </div>`;
   $('ficha').classList.add('show');
   if (!soloRefrescar) pintarPines();
+}
+
+function toggleSelDesdeFicha(id) {
+  if (S.mapSelIds.has(id)) S.mapSelIds.delete(id);
+  else S.mapSelIds.add(id);
+  abrirFicha(id, true);
+  pintarPines();
+  pintarBarraPreview();
 }
 
 function cerrarFicha() {
@@ -741,49 +1583,262 @@ async function desmarcar(id) {
   await accion({ action: 'desmarcar', bodegaId: id }, 'Check eliminado');
 }
 
-// ---- Geolocalización en vivo del preventista (watchPosition) ----
-function iniciarGPS() {
-  if (S.data?.esAdmin) return;
-  if (!navigator.geolocation) { $('gpsStatus').innerHTML = '<span class="dot y"></span>GPS no disponible'; return; }
-  navigator.geolocation.watchPosition(onPos, onPosError, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+// =============================================================================
+// MOTOR GPS CONTINUO DEL PREVENTISTA (SIEMPRE ACTIVO + COLA OFFLINE + WAKE LOCK)
+// =============================================================================
+function leerColaGps() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(GPS_QUEUE_KEY) || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+function guardarColaGps(arr) {
+  try { localStorage.setItem(GPS_QUEUE_KEY, JSON.stringify(arr.slice(-300))); } catch {}
+}
+function encolarPuntoGps(pos) {
+  const cola = leerColaGps();
+  const ult = cola[cola.length - 1];
+  if (ult && pos.t - ult.t < 10000) return;
+  cola.push({ lat: pos.lat, lng: pos.lng, t: pos.t });
+  guardarColaGps(cola);
 }
 
-function onPos(p) {
-  const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
+let sincronizandoCola = false;
+async function sincronizarColaGps() {
+  if (sincronizandoCola || !navigator.onLine || S.data?.esAdmin) return;
+  const cola = leerColaGps();
+  if (!cola.length) return;
+  sincronizandoCola = true;
+  try {
+    const res = await fetch('/api/preventa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'gps_batch', puntos: cola.slice(0, 100) }),
+    });
+    if (res.ok) {
+      guardarColaGps(cola.slice(100));
+      actualizarBarraGpsPreventista();
+    }
+  } catch {}
+  finally { sincronizandoCola = false; }
+}
+
+function actualizarBarraGpsPreventista(errorMsg) {
+  if (!S.data || S.data.esAdmin) return;
+  const bar = $('pvGpsBar');
+  const dot = $('pvGpsDot');
+  const txt = $('pvGpsTxt');
+  const pendientes = leerColaGps().length;
+
+  bar.classList.remove('warn', 'err');
+  if (errorMsg) {
+    bar.classList.add('err');
+    dot.className = 'dot off';
+    txt.textContent = errorMsg;
+    $('gpsStatus').innerHTML = `<span class="dot off"></span>${esc(errorMsg)}`;
+    return;
+  }
+  if (S.miPos) {
+    const accTxt = Math.round(S.miPos.acc);
+    const colaTxt = pendientes ? ` · ${pendientes} sin enviar (offline)` : '';
+    const horaEnv = S.ultimoGpsEnviado ? hora(new Date(S.ultimoGpsEnviado.t).toISOString()) : 'enviando…';
+    if (!navigator.onLine || pendientes) bar.classList.add('warn');
+    dot.className = navigator.onLine ? 'dot live' : 'dot p';
+    txt.textContent = `GPS en vivo (±${accTxt} m) · Último envío ${horaEnv}${colaTxt}`;
+    $('gpsStatus').innerHTML = `<span class="dot live"></span>GPS ±${accTxt} m`;
+  } else {
+    bar.classList.add('warn');
+    dot.className = 'dot p';
+    txt.textContent = 'Buscando señal GPS…';
+    $('gpsStatus').innerHTML = '<span class="dot p"></span>Buscando GPS…';
+  }
+}
+
+async function adquirirWakeLock() {
+  if (!S.wakeWanted || !('wakeLock' in navigator) || document.hidden || S.data?.esAdmin) return;
+  try {
+    if (S.wakeLock) return;
+    S.wakeLock = await navigator.wakeLock.request('screen');
+    S.wakeLock.addEventListener('release', () => {
+      S.wakeLock = null;
+      pintarBtnWakeLock();
+    });
+    pintarBtnWakeLock();
+  } catch {
+    pintarBtnWakeLock();
+  }
+}
+function liberarWakeLock() {
+  if (S.wakeLock) {
+    S.wakeLock.release().catch(() => {});
+    S.wakeLock = null;
+  }
+  pintarBtnWakeLock();
+}
+function pintarBtnWakeLock() {
+  const btn = $('btnWakeLock');
+  if (!btn) return;
+  if (!('wakeLock' in navigator)) { btn.style.display = 'none'; return; }
+  const activo = !!S.wakeLock;
+  btn.classList.toggle('on', activo);
+  btn.textContent = activo ? '🔋 Pantalla activa: ON' : '🔋 Pantalla activa: OFF';
+}
+$('btnWakeLock').onclick = () => {
+  S.wakeWanted = !S.wakeWanted;
+  if (S.wakeWanted) adquirirWakeLock();
+  else liberarWakeLock();
+};
+// Activar Wake Lock automáticamente al primer toque del preventista
+document.addEventListener('pointerdown', () => {
+  if (!S.data?.esAdmin && S.wakeWanted && !S.wakeLock) adquirirWakeLock();
+}, { passive: true });
+
+function iniciarGPS() {
+  if (S.data?.esAdmin) return;
+  if (!navigator.geolocation) {
+    actualizarBarraGpsPreventista('GPS no disponible en este dispositivo');
+    return;
+  }
+
+  // 1. Captura inmediata de ubicación al entrar
+  pedirPosicionPuntual(true);
+
+  // 2. Seguimiento continuo con watchPosition
+  if (S.gpsWatchId != null) navigator.geolocation.clearWatch(S.gpsWatchId);
+  S.gpsWatchId = navigator.geolocation.watchPosition(
+    p => onPos(p, false),
+    onPosError,
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 25000 }
+  );
+
+  // 3. Latido cada 20 segundos para garantizar transmisión constante aunque el celular no dispare watchPosition
+  if (S.gpsIntervalId) clearInterval(S.gpsIntervalId);
+  S.gpsIntervalId = setInterval(() => {
+    if (S.data?.esAdmin) return;
+    sincronizarColaGps();
+    const edad = S.miPos ? (Date.now() - S.miPos.t) : Infinity;
+    if (edad > 18000) {
+      pedirPosicionPuntual(false);
+    } else if (S.miPos) {
+      enviarGps(S.miPos, false);
+    }
+  }, 20000);
+
+  sincronizarColaGps();
+  adquirirWakeLock();
+}
+
+function pedirPosicionPuntual(forzarEnvio) {
+  if (!navigator.geolocation || S.data?.esAdmin) return;
+  navigator.geolocation.getCurrentPosition(
+    p => onPos(p, forzarEnvio),
+    () => {
+      // Fallback de baja precisión si el GPS fino falla en interiores
+      navigator.geolocation.getCurrentPosition(
+        p => onPos(p, forzarEnvio),
+        onPosError,
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 }
+      );
+    },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 12000 }
+  );
+}
+
+function onPos(p, forzarEnvio) {
+  const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy || 50, t: Date.now() };
+  // Si ya tenemos una posición reciente y muy precisa, ignorar saltos muy imprecisos (> 400 m)
+  if (S.miPos && (pos.t - S.miPos.t) < 25000 && S.miPos.acc < 80 && pos.acc > 400) {
+    return;
+  }
+  if (pos.acc > 3000) return;
+
   S.miPos = pos;
   const ll = [pos.lat, pos.lng];
   if (!miMarker) {
-    miCirculo = L.circle(ll, { radius: pos.acc, color: '#1a73e8', weight: 1, fillOpacity: .12 }).addTo(map);
-    miMarker = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map).bindTooltip('Tú');
+    miCirculo = L.circle(ll, { radius: Math.min(pos.acc, 200), color: '#1a73e8', weight: 1, fillOpacity: .12 }).addTo(map);
+    miMarker = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1, zIndexOffset: 1400 }).addTo(map).bindTooltip('Tu ubicación');
   } else {
-    miMarker.setLatLng(ll); miCirculo.setLatLng(ll); miCirculo.setRadius(pos.acc);
+    miMarker.setLatLng(ll);
+    miCirculo.setLatLng(ll);
+    miCirculo.setRadius(Math.min(pos.acc, 200));
   }
-  $('gpsStatus').innerHTML = `<span class="dot y"></span>GPS ±${Math.round(pos.acc)} m`;
-  enviarGps(pos);
+
+  // Centrar automáticamente en el preventista al abrir si no tiene ruta aún o es su primer fix
+  if (!S.miCentroInicial) {
+    S.miCentroInicial = true;
+    if (!bodegasDeRuta().length) map.setView(ll, 16);
+  }
+
+  enviarGps(pos, forzarEnvio);
+  actualizarBarraGpsPreventista();
 }
 
 function onPosError(e) {
   if (!S.data?.esAdmin) {
-    $('gpsStatus').innerHTML = '<span class="dot y" style="background:#999"></span>' +
-      (e.code === 1 ? 'Activa el permiso de ubicación' : 'Buscando GPS…');
+    const msg = e.code === 1
+      ? 'Activa el permiso de ubicación en tu navegador'
+      : 'Buscando señal GPS…';
+    actualizarBarraGpsPreventista(e.code === 1 ? msg : null);
   }
 }
 
-function enviarGps(pos) {
+function enviarGps(pos, forzar) {
   const d = S.data;
-  if (!d || d.esAdmin || !d.puedeMarcar || pos.acc > 150) return;
+  if (!d || d.esAdmin) return;
   const u = S.ultimoGpsEnviado;
   const seg = u ? (pos.t - u.t) / 1000 : Infinity;
   const mov = u ? distM(u, pos) : Infinity;
-  if (seg >= 60 || (mov >= 40 && seg >= 15)) {
-    S.ultimoGpsEnviado = pos;
-    fetch('/api/preventa', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'gps', lat: pos.lat, lng: pos.lng }),
-    }).catch(() => {});
+  // Enviar inmediatamente al entrar, o cada 20 s, o al moverse >= 25 m (mínimo 10 s entre envíos)
+  if (!forzar && seg < 20 && !(mov >= 25 && seg >= 10)) return;
+  if (forzar && seg < 10) return;
+
+  S.ultimoGpsEnviado = pos;
+  if (!navigator.onLine) {
+    encolarPuntoGps(pos);
+    actualizarBarraGpsPreventista();
+    return;
   }
+
+  fetch('/api/preventa', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    keepalive: true,
+    body: JSON.stringify({ action: 'gps', lat: pos.lat, lng: pos.lng }),
+  }).then(r => {
+    if (!r.ok) encolarPuntoGps(pos);
+    else sincronizarColaGps();
+    actualizarBarraGpsPreventista();
+  }).catch(() => {
+    encolarPuntoGps(pos);
+    actualizarBarraGpsPreventista();
+  });
 }
+
+function enviarBeaconUltimoGps() {
+  if (!S.miPos || S.data?.esAdmin || !navigator.sendBeacon) return;
+  try {
+    const blob = new Blob([JSON.stringify({ action: 'gps', lat: S.miPos.lat, lng: S.miPos.lng })], { type: 'application/json' });
+    navigator.sendBeacon('/api/preventa', blob);
+  } catch {}
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!S.data || S.data.esAdmin) return;
+  if (document.hidden) {
+    enviarBeaconUltimoGps();
+  } else {
+    pedirPosicionPuntual(true);
+    sincronizarColaGps();
+    adquirirWakeLock();
+  }
+});
+window.addEventListener('pagehide', enviarBeaconUltimoGps);
+window.addEventListener('online', () => {
+  if (!S.data?.esAdmin) {
+    sincronizarColaGps();
+    pedirPosicionPuntual(true);
+  }
+});
 
 // =============================================================================
 // RUTAS GUARDADAS (PLANTILLAS: ej. Lunes, Martes...) - SOLO ADMIN
@@ -793,30 +1848,32 @@ function plantillaActiva() {
   return (S.data.plantillas || []).find(p => p.id === S.editTplId) || null;
 }
 
-function abrirModalPlantilla(conActuales) {
-  S.tplConActuales = !!conActuales;
+function abrirModalPlantilla(origen) {
+  S.tplOrigen = origen || 'vacio';
   const d = S.data;
-  if (conActuales && !d.ruta.length) {
+  if (S.tplOrigen === 'actual' && !d.ruta.length) {
     toast('Primero agrega clientes a la ruta actual o usa "➕ Crear ruta"');
     return;
   }
-  $('tplModalTitulo').textContent = conActuales
-    ? `💾 Guardar ruta de ${d.vendedor.nombre}`
-    : '📁 Crear nueva ruta guardada';
-  $('tplModalSub').textContent = conActuales
-    ? `Se guardarán los ${d.ruta.length} cliente(s) actuales bajo el nombre que elijas (ej. Lunes).`
-    : 'Escribe el nombre de la ruta (ej. Lunes) y luego selecciona abajo las bodegas que quieres incluir.';
+  if (S.tplOrigen === 'mapa') {
+    $('tplModalTitulo').textContent = '💾 Guardar ruta desde el mapa';
+    $('tplModalSub').textContent = `Se guardarán los ${S.tplMapaIds.length} cliente(s) seleccionados/previsualizados bajo el nombre que elijas.`;
+  } else if (S.tplOrigen === 'actual') {
+    $('tplModalTitulo').textContent = `💾 Guardar ruta de ${d.vendedor.nombre}`;
+    $('tplModalSub').textContent = `Se guardarán los ${d.ruta.length} cliente(s) actuales bajo el nombre que elijas (ej. Lunes).`;
+  } else {
+    $('tplModalTitulo').textContent = '📁 Crear nueva ruta guardada';
+    $('tplModalSub').textContent = 'Escribe el nombre de la ruta (ej. Lunes) y luego selecciona las bodegas que quieres incluir.';
+  }
   $('inpNombrePlantilla').value = '';
   $('modalPlantilla').classList.add('show');
   setTimeout(() => $('inpNombrePlantilla').focus(), 60);
 }
 
-function cerrarModalPlantilla() {
-  $('modalPlantilla').classList.remove('show');
-}
+function cerrarModalPlantilla() { $('modalPlantilla').classList.remove('show'); }
 
-$('btnNuevaPlantilla').onclick = () => abrirModalPlantilla(false);
-$('btnGuardarActualComo').onclick = () => abrirModalPlantilla(true);
+$('btnNuevaPlantilla').onclick = () => abrirModalPlantilla('vacio');
+$('btnGuardarActualComo').onclick = () => abrirModalPlantilla('actual');
 
 $('btnConfirmarPlantilla').onclick = async () => {
   const nombre = $('inpNombrePlantilla').value.trim();
@@ -824,14 +1881,20 @@ $('btnConfirmarPlantilla').onclick = async () => {
   const btn = $('btnConfirmarPlantilla');
   btn.disabled = true;
   try {
-    const ids = S.tplConActuales ? S.data.ruta.map(r => r.bodegaId) : [];
+    let ids = [];
+    if (S.tplOrigen === 'actual') ids = S.data.ruta.map(r => r.bodegaId);
+    else if (S.tplOrigen === 'mapa') ids = S.tplMapaIds;
     const r = await api('POST', { action: 'crear_plantilla', nombre, bodegaIds: ids });
     cerrarModalPlantilla();
-    if (!S.tplConActuales && r.plantilla?.id) {
+    if (S.tplOrigen === 'vacio' && r.plantilla?.id) {
       S.editTplId = r.plantilla.id;
       toast(`📁 Ruta "${nombre}" creada. Ahora agrega abajo las bodegas que quieras.`);
     } else {
       toast(`💾 Ruta "${nombre}" guardada (${ids.length} clientes)`);
+      if (S.tplOrigen === 'mapa' && r.plantilla?.id) {
+        S.mapSelIds.clear();
+        S.previewTplId = r.plantilla.id;
+      }
     }
     await cargar();
   } catch (e) {
@@ -840,10 +1903,7 @@ $('btnConfirmarPlantilla').onclick = async () => {
     btn.disabled = false;
   }
 };
-
-$('inpNombrePlantilla').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); $('btnConfirmarPlantilla').click(); }
-});
+$('inpNombrePlantilla').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnConfirmarPlantilla').click(); } });
 
 function seleccionarPlantillaEditar(id) {
   S.editTplId = (S.editTplId === id) ? null : id;
@@ -874,6 +1934,7 @@ async function eliminarPlantilla(id) {
   if (!tpl) return;
   if (!confirm(`¿Eliminar la ruta guardada "${tpl.nombre}"?`)) return;
   if (S.editTplId === id) S.editTplId = null;
+  if (S.previewTplId === id) S.previewTplId = null;
   await accion({ action: 'eliminar_plantilla', plantillaId: id }, `🗑️ Ruta "${tpl.nombre}" eliminada`);
 }
 
@@ -884,7 +1945,7 @@ function pintarPlantillas() {
 
   const tpls = d.plantillas || [];
   if (!tpls.length) {
-    $('listaPlantillas').innerHTML = `<div class="muted" style="padding:8px 0">Aún no tienes rutas guardadas. Pulsa <b>"➕ Crear ruta (ej. Lunes)"</b> para crear la primera.</div>`;
+    $('listaPlantillas').innerHTML = `<div class="muted" style="padding:8px 0">Aún no tienes rutas guardadas. Pulsa <b>"➕ Crear ruta (ej. Lunes)"</b> o guárdala directo desde el mapa.</div>`;
     return;
   }
 
@@ -896,8 +1957,9 @@ function pintarPlantillas() {
         <small>${t.bodegaIds.length} cliente(s) guardados${editando ? ' · ✏️ Editando abajo' : ''}</small>
       </div>
       <div class="tpl-btns">
+        <button class="btn-mini sky" onclick="previsualizarPlantillaEnMapa(${t.id})">👁️ Ver en mapa</button>
         <button class="btn-mini ok" ${!d.puedeEditarRuta ? 'disabled' : ''} onclick="aplicarPlantillaAVendedor(${t.id})">📲 Asignar a ${esc(d.vendedor.nombre)}</button>
-        <button class="btn-mini move" onclick="seleccionarPlantillaEditar(${t.id})">${editando ? '✓ Listo' : '✏️ Editar bodegas'}</button>
+        <button class="btn-mini move" onclick="seleccionarPlantillaEditar(${t.id})">${editando ? '✓ Listo' : '✏️ Editar'}</button>
         <button class="btn-mini del" onclick="eliminarPlantilla(${t.id})" title="Eliminar ruta">🗑️</button>
       </div>
     </div>`;
@@ -909,9 +1971,7 @@ function pintarPlantillas() {
 // =============================================================================
 function mapaEnEdicion() {
   const tpl = plantillaActiva();
-  if (tpl) {
-    return new Map(tpl.bodegaIds.map((id, i) => [id, i + 1]));
-  }
+  if (tpl) return new Map(tpl.bodegaIds.map((id, i) => [id, i + 1]));
   return S.data.enRuta;
 }
 
@@ -968,7 +2028,8 @@ function pintarRuta() {
     bannerTpl.style.display = 'flex';
     bannerTpl.innerHTML = `
       <div><b>✏️ Editando ruta guardada: "${esc(tpl.nombre)}"</b> (${tpl.bodegaIds.length} clientes)</div>
-      <div style="display:flex;gap:6px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn-mini sky" onclick="previsualizarPlantillaEnMapa(${tpl.id})">👁️ Ver en mapa</button>
         <button class="btn-mini ok" onclick="aplicarPlantillaAVendedor(${tpl.id})">📲 Asignar a ${esc(d.vendedor.nombre)}</button>
         <button class="btn-mini off" onclick="seleccionarPlantillaEditar(null)">✓ Volver a ruta de hoy</button>
       </div>`;
@@ -1002,7 +2063,7 @@ function pintarRuta() {
     $('rAyuda').textContent = tpl
       ? `Agrega o quita las bodegas que pertenecerán a la ruta "${tpl.nombre}". Se guarda automáticamente.`
       : puedeEditar
-        ? `Selecciona una ruta guardada arriba o elige una zona para asignar sus clientes a ${d.vendedor.nombre}.`
+        ? `Usa "👁️ Previsualizar en mapa" para ver primero los clientes en el mapa antes de asignar a ${d.vendedor.nombre}.`
         : 'Esta jornada está cerrada o es de una fecha pasada (solo lectura).';
   } else {
     $('rAyuda').textContent = 'Lista de clientes asignados para tu recorrido de hoy. Puedes agregar o corregir su número de teléfono.';
@@ -1015,7 +2076,7 @@ function pintarRuta() {
     return;
   }
 
-  $('listaBodegas').innerHTML = lista.slice(0, 400).map(b => {
+  $('listaBodegas').innerHTML = lista.slice(0, 2000).map(b => {
     const n = enLista.get(b.id);
     const chk = !tpl && d.checkPor.has(b.id);
     const otroVendedorId = (!tpl && d.asigMap) ? d.asigMap.get(b.id) : null;
@@ -1034,8 +2095,8 @@ function pintarRuta() {
     let accionesHtml = '';
     if (tpl) {
       accionesHtml = n
-        ? `<button class="btn-mini del" onclick="quitar(['${esc(b.id)}'])">Quitar de "${esc(tpl.nombre)}"</button>`
-        : `<button class="btn-mini move" onclick="agregar(['${esc(b.id)}'])">➕ Agregar a "${esc(tpl.nombre)}"</button>`;
+        ? `<button class="btn-mini del" onclick="quitar(['${esc(b.id)}'])">Quitar</button>`
+        : `<button class="btn-mini move" onclick="agregar(['${esc(b.id)}'])">➕ Agregar</button>`;
     } else if (esAdmin) {
       if (chk) {
         accionesHtml = `<button class="btn-mini off" disabled>Visitado</button>`;
@@ -1105,6 +2166,12 @@ function quitar(ids) {
   }
   return accion({ action: 'quitar', bodegaIds: ids }, r => `Se quitaron ${r.quitadas} cliente(s) de la ruta`);
 }
+
+$('btnVerZonaEnMapa').onclick = () => {
+  const z = $('fZona').value;
+  const q = $('fBuscar').value.trim();
+  previsualizarZonaEnMapa(z || '__TODAS__', q);
+};
 
 $('btnAgregarZona').onclick = () => {
   const d = S.data;
@@ -1211,7 +2278,7 @@ function pintarResumen() {
 
   const pendientes = bodegasDeRuta().filter(b => !d.checkPor.has(b.id));
   $('hNPend').textContent = pendientes.length;
-  $('hPendientes').innerHTML = pendientes.length ? pendientes.map(b =>
+  $('hPendientes').innerHTML = pendientes.length ? pendientes.slice(0, 400).map(b =>
     `<li class="item"><div class="info">
       <b>${b.n}. 👤 ${esc(b.nombre)}</b>
       <div class="tel-row">
@@ -1233,7 +2300,7 @@ function pintarResumen() {
 
 function pintarMapaHist(visitas, pendientes) {
   if (!mapHist) {
-    mapHist = L.map('mapHist').setView(CENTRO_DEFECTO, 13);
+    mapHist = L.map('mapHist', { preferCanvas: true }).setView(CENTRO_DEFECTO, 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapHist);
     capaHist = L.layerGroup().addTo(mapHist);
   }
@@ -1259,11 +2326,18 @@ function pintarMapaHist(visitas, pendientes) {
       .addTo(capaHist);
   });
 
-  pendientes.filter(b => b.lat != null).forEach(b => {
+  const pendConPos = pendientes.filter(b => b.lat != null);
+  const usarCanvas = pendConPos.length > 120;
+  pendConPos.forEach(b => {
     pts.push([b.lat, b.lng]);
-    L.marker([b.lat, b.lng], { icon: icono('p', '·') })
-      .bindPopup(`<b>${esc(b.nombre)}</b><br>${b.telefono ? '📞 ' + esc(b.telefono) + '<br>' : ''}Pendiente`)
-      .addTo(capaHist);
+    if (usarCanvas) {
+      L.circleMarker([b.lat, b.lng], { renderer: canvasRenderer, radius: 5.5, fillColor: '#f5b301', color: '#fff', weight: 1.5, fillOpacity: .9 })
+        .bindPopup(`<b>${esc(b.nombre)}</b><br>Pendiente`).addTo(capaHist);
+    } else {
+      L.marker([b.lat, b.lng], { icon: icono('p', '·') })
+        .bindPopup(`<b>${esc(b.nombre)}</b><br>${b.telefono ? '📞 ' + esc(b.telefono) + '<br>' : ''}Pendiente`)
+        .addTo(capaHist);
+    }
   });
 
   if (pts.length) setTimeout(() => mapHist.fitBounds(pts, { padding: [30, 30], maxZoom: 16 }), 80);
@@ -1305,29 +2379,39 @@ function irTab(t) {
 }
 document.querySelectorAll('.bottom button').forEach(b => b.onclick = () => irTab(b.dataset.tab));
 
-function pintarTodo() {
+function pintarTodo(silencioso) {
   pintarCabecera();
   pintarMapa();
-  pintarPlantillas();
-  pintarZonas();
-  pintarRuta();
-  pintarResumen();
+  if (!silencioso || S.tab === 'ruta') {
+    pintarPlantillas();
+    pintarZonas();
+    pintarRuta();
+  }
+  if (!silencioso || S.tab === 'resumen') {
+    pintarResumen();
+  }
+  if (!S.data?.esAdmin) actualizarBarraGpsPreventista();
 }
 
-$('btnCentrar').onclick = () => {
+function centrarEnUbicacion() {
   if (!S.data?.esAdmin && S.miPos) {
     map.setView([S.miPos.lat, S.miPos.lng], 17);
-  } else if (S.data?.esAdmin && S.data?.gps && S.data.gps.length) {
-    const ult = S.data.gps[S.data.gps.length - 1];
-    map.setView([ult.lat, ult.lng], 17);
+  } else if (S.data?.esAdmin) {
+    const pos = obtenerUltimaPosVendedor(S.data.vendedor.id);
+    if (pos) map.setView([pos.lat, pos.lng], 17);
+    else toast(`${S.data.vendedor.nombre} aún no tiene ubicación GPS registrada`);
   } else {
-    toast(S.data?.esAdmin ? 'El vendedor aún no ha enviado posición GPS hoy' : 'Esperando señal GPS… activa la ubicación');
+    pedirPosicionPuntual(true);
+    toast('Buscando tu ubicación GPS…');
   }
-};
-
+}
+$('btnCentrar').onclick = centrarEnUbicacion;
+$('gpsStatus').onclick = centrarEnUbicacion;
 $('btnVerTodo').onclick = verTodo;
 
 async function salir() {
+  enviarBeaconUltimoGps();
+  liberarWakeLock();
   try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
   location.href = '/';
 }
@@ -1339,12 +2423,13 @@ $('btnRelogin').onclick = salir;
     await cargar();
     iniciarGPS();
 
+    // Actualización en vivo cada 10 segundos para Admin (ubicación y avance en tiempo real)
     setInterval(() => {
       const d = S.data;
-      if (d && d.esAdmin && d.fecha === d.hoy && !document.hidden) {
-        cargar().catch(() => {});
+      if (d && d.esAdmin && d.fecha === d.hoy && !document.hidden && !S.drawMode) {
+        cargar(true).catch(() => {});
       }
-    }, 30000);
+    }, 10000);
   } catch (e) {
     if (e.message !== 'NO_SESION') {
       document.querySelector('main').innerHTML = `

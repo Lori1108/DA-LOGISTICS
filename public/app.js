@@ -1828,7 +1828,7 @@ function renderClientsTable() {
         filtered = filtered.filter(c => c.zona === zoneFilter);
     }
     if (searchVal !== "") {
-        filtered = filtered.filter(c => c.nombre.toLowerCase().includes(searchVal) || c.telefono.includes(searchVal));
+        filtered = filtered.filter(c => (c.nombre || "").toLowerCase().includes(searchVal) || (c.telefono || "").toLowerCase().includes(searchVal) || (c.zona || "").toLowerCase().includes(searchVal));
     }
 
     let html = "";
@@ -1882,6 +1882,7 @@ function renderClientsTable() {
                 DOM.cPhone.value = c.telefono || "";
                 DOM.cEmail.value = c.email || "";
                 DOM.cAddress.value = c.address || "";
+                if (DOM.cZona) DOM.cZona.value = c.zona || "";
                 document.getElementById("c-lat").value = c.lat || "";
                 document.getElementById("c-lng").value = c.lng || "";
                 DOM.clientFormTitle.textContent = "Editar Cliente: " + c.nombre;
@@ -1938,17 +1939,17 @@ if (DOM.clientForm) {
 
         const clients = LocalDB.getClients();
 
-        if(!name || !phone) {
-            return alert("Por favor, ingrese el nombre y el teléfono (campos obligatorios).");
+        if(!name) {
+            return alert("Por favor, ingrese el nombre del cliente.");
         }
 
         const clientData = {
             id: id || "",
             nombre: name,
-            telefono: phone,
+            telefono: phone || "-",
             email: email,
             address: address,
-        zona: zona,
+            zona: zona || "GENERAL",
             lat: lat,
             lng: lng,
             totalSpent: 0,
@@ -2000,9 +2001,10 @@ if (DOM.clientForm) {
                 if (index > -1) {
                     const oldName = clients[index].nombre;
                     clients[index].nombre = name;
-                    clients[index].telefono = phone;
+                    clients[index].telefono = phone || "-";
                     clients[index].email = email;
                     clients[index].address = address;
+                    if (zona) clients[index].zona = zona;
                     clients[index].lat = lat;
                     clients[index].lng = lng;
                     
@@ -2053,7 +2055,7 @@ if (DOM.clientSelectInput) {
         let html = "";
         const matches = clients.filter(c => {
             const matchesZone = selectedZone === "" || c.zona === selectedZone;
-            const matchesQuery = c.nombre.toLowerCase().includes(query) || c.telefono.includes(query);
+            const matchesQuery = (c.nombre || "").toLowerCase().includes(query) || (c.telefono || "").toLowerCase().includes(query);
             return matchesZone && matchesQuery;
         });
         
@@ -2611,6 +2613,30 @@ if (DOM.btnExportClientsExcel) {
 }
 
 // --- IMPORTAR CLIENTES DESDE EXCEL (CSV) ---
+function parseCsvLine(line, delimiter) {
+    const result = [];
+    let current = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+                current += '"';
+                i++;
+            } else {
+                inQuotes = !inQuotes;
+            }
+        } else if (ch === delimiter && !inQuotes) {
+            result.push(current.trim());
+            current = "";
+        } else {
+            current += ch;
+        }
+    }
+    result.push(current.trim());
+    return result;
+}
+
 function importClientsFromExcel(event) {
     const file = event.target.files[0];
     if (!file) return;
@@ -2623,50 +2649,80 @@ function importClientsFromExcel(event) {
             
             const existingClients = LocalDB.getClients();
             const clientMap = new Map();
-            existingClients.forEach(c => clientMap.set(c.telefono.trim(), c));
+            existingClients.forEach(c => {
+                const key = (c.nombre || "").trim().toUpperCase() || c.id;
+                clientMap.set(key, c);
+            });
             
             let importedCount = 0;
             
-            // Recorrer líneas del archivo CSV
             for (let i = 0; i < lines.length; i++) {
                 const line = lines[i].trim();
                 if (!line) continue;
                 
-                // Ignorar filas de metadatos o comentarios de cabecera
-                if (line.startsWith("DIRECTORIO DE CLIENTES") || line.startsWith("Fecha de Exportacion:")) {
+                if (line.includes("DIRECTORIO DE CLIENTES") || line.includes("BASE COMPLETA DE CLIENTES") || line.includes("RESUMEN DE CLIENTES") || line.startsWith("Fecha de Export")) {
                     continue;
                 }
                 
-                const cols = line.split(';');
+                const delimiter = line.includes(';') ? ';' : ',';
+                const cols = parseCsvLine(line, delimiter);
                 if (cols.length >= 2) {
-                    const name = cols[0].trim();
-                    const phone = cols[1].trim();
+                    const name = (cols[0] || "").trim();
+                    const rawPhone = (cols[1] || "").trim().replace(/^\?+|\?+$/g, "");
+                    const phone = rawPhone || "-";
                     const email = cols[2] ? cols[2].trim() : "";
                     const address = cols[3] ? cols[3].trim() : "";
                     
-                    // Ignorar la fila de nombres de columna
-                    if (name.toLowerCase() === "nombre" || phone.toLowerCase() === "telefono" || name === "" || phone === "") {
+                    const lowerName = name.toLowerCase();
+                    if (!name || lowerName === "nombre" || lowerName === "distrito" || lowerName === "total clientes" || lowerName === "total general" || lowerName.startsWith("localidad")) {
                         continue;
                     }
                     
-                    clientMap.set(phone, {
-                        id: "client_" + (Date.now() + Math.random()),
+                    let zona = "GENERAL";
+                    let lat = "";
+                    let lng = "";
+                    if (address) {
+                        const parts = address.split("—");
+                        if (parts[0] && parts[0].trim()) {
+                            zona = parts[0].trim();
+                        }
+                        const latMatch = address.match(/Lat:\s*([-0-9.]+)/i);
+                        const lonMatch = address.match(/Lon:\s*([-0-9.]+)/i);
+                        if (latMatch && lonMatch) {
+                            lat = parseFloat(latMatch[1]);
+                            lng = parseFloat(lonMatch[1]);
+                        }
+                    }
+                    
+                    const key = name.toUpperCase();
+                    const existing = clientMap.get(key);
+                    clientMap.set(key, {
+                        id: existing ? existing.id : ("client_" + Date.now() + "_" + importedCount),
                         nombre: name,
-                        telefono: phone,
-                        email: email === "-" ? "" : email
+                        telefono: phone !== "-" ? phone : (existing ? existing.telefono : "-"),
+                        email: (email && email !== "-") ? email : (existing ? (existing.email || "") : ""),
+                        address: address || (existing ? (existing.address || "") : ""),
+                        zona: zona !== "GENERAL" ? zona : (existing && existing.zona ? existing.zona : "GENERAL"),
+                        lat: lat !== "" ? lat : (existing && existing.lat !== undefined ? existing.lat : ""),
+                        lng: lng !== "" ? lng : (existing && existing.lng !== undefined ? existing.lng : "")
                     });
                     importedCount++;
                 }
             }
             
+            if (importedCount === 0) {
+                alert("No se detectaron clientes válidos en el archivo.");
+                event.target.value = "";
+                return;
+            }
+            
             LocalDB.saveClients(Array.from(clientMap.values()));
-            alert(`Se importaron/actualizaron ${importedCount} clientes desde el archivo Excel (CSV).`);
+            alert(`Se importaron/actualizaron ${importedCount} clientes correctamente.`);
             renderClientsTable();
             
-            // Limpiar selector
             event.target.value = "";
         } catch (err) {
-            alert("Error al procesar el archivo Excel. Asegúrate de que use el formato correcto separado por punto y coma (;).");
+            alert("Error al procesar el archivo CSV.");
             console.error(err);
         }
     };
