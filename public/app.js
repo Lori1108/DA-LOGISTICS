@@ -177,6 +177,9 @@ const AppState = {
   uploadedImageBase64: '',
   selectedPackColor: '#DC2626',
 
+  // Analíticas de stock
+  stockProfitMode: 'actual', // 'actual' | 'cajetilla' | 'paquete' | 'cajon'
+
   // Red
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   syncing: false,
@@ -2592,7 +2595,170 @@ function showCoordinatesOnMap(lat, lng) {
 // =========================================================================
 // 16. VISTA ANALÍTICAS
 // =========================================================================
+function calculateProductStockValuation(prod, mode = AppState.stockProfitMode || 'actual') {
+  const sCaj = parseInt(prod.stock_cajetilla, 10) || 0;
+  const sPaq = parseInt(prod.stock_paquete, 10) || 0;
+  const sCj = parseInt(prod.stock_cajon, 10) || 0;
+  const totalUnits = getProductTotalUnits(prod);
+
+  const pCaj = Number(prod.precio_cajetilla) || 0;
+  const cCaj = Number(prod.costo_cajetilla) || 0;
+  const pPaq = Number(prod.precio_paquete) || 0;
+  const cPaq = Number(prod.costo_paquete) || 0;
+  const pCj = Number(prod.precio_cajon) || 0;
+  const cCj = Number(prod.costo_cajon) || 0;
+
+  // Equivalencias proporcionales si alguna presentación tiene precio/costo en 0
+  const effPriceCaj = pCaj > 0 ? pCaj : (pPaq > 0 ? pPaq / 10 : pCj / 500);
+  const effCostCaj = cCaj > 0 ? cCaj : (cPaq > 0 ? cPaq / 10 : cCj / 500);
+
+  const effPricePaq = pPaq > 0 ? pPaq : (pCaj > 0 ? pCaj * 10 : pCj / 50);
+  const effCostPaq = cPaq > 0 ? cPaq : (cCaj > 0 ? cCaj * 10 : cCj / 50);
+
+  const effPriceCj = pCj > 0 ? pCj : (pPaq > 0 ? pPaq * 50 : pCaj * 500);
+  const effCostCj = cCj > 0 ? cCj : (cPaq > 0 ? cPaq * 50 : cCaj * 500);
+
+  let revenue = 0;
+  let cost = 0;
+
+  if (mode === 'cajetilla') {
+    revenue = totalUnits * effPriceCaj;
+    cost = totalUnits * effCostCaj;
+  } else if (mode === 'paquete') {
+    revenue = (totalUnits / 10) * effPricePaq;
+    cost = (totalUnits / 10) * effCostPaq;
+  } else if (mode === 'cajon') {
+    revenue = (totalUnits / 500) * effPriceCj;
+    cost = (totalUnits / 500) * effCostCj;
+  } else {
+    // 'actual': valoriza cada bloque según la presentación en stock (con respaldo proporcional si un nivel está en 0)
+    revenue = (sCj * effPriceCj) + (sPaq * effPricePaq) + (sCaj * effPriceCaj);
+    cost = (sCj * effCostCj) + (sPaq * effCostPaq) + (sCaj * effCostCaj);
+  }
+
+  const profit = revenue - cost;
+  const roiPct = cost > 0 ? (profit / cost) * 100 : (revenue > 0 ? 100 : 0);
+  const missingPrice = totalUnits > 0 && revenue <= 0;
+  const missingCost = totalUnits > 0 && revenue > 0 && cost <= 0;
+
+  return {
+    totalUnits,
+    cost,
+    revenue,
+    profit,
+    roiPct,
+    missingPrice,
+    missingCost,
+  };
+}
+
+function renderStockProfitAnalytics() {
+  const mode = AppState.stockProfitMode || 'actual';
+  const rows = AppState.products.map((prod) => ({
+    prod,
+    val: calculateProductStockValuation(prod, mode),
+  }));
+
+  let totalCost = 0;
+  let totalRevenue = 0;
+  let totalProfit = 0;
+
+  rows.forEach(({ val }) => {
+    totalCost += val.cost;
+    totalRevenue += val.revenue;
+    totalProfit += val.profit;
+  });
+
+  const totalRoi = totalCost > 0 ? (totalProfit / totalCost) * 100 : (totalRevenue > 0 ? 100 : 0);
+
+  const elCost = document.getElementById('kpi-stock-cost');
+  const elRev = document.getElementById('kpi-stock-revenue');
+  const elProf = document.getElementById('kpi-stock-profit');
+  const elRoi = document.getElementById('kpi-stock-roi');
+
+  if (elCost) elCost.textContent = money(totalCost);
+  if (elRev) elRev.textContent = money(totalRevenue);
+  if (elProf) elProf.textContent = money(totalProfit);
+  if (elRoi) elRoi.textContent = `${totalRoi.toFixed(1)}%`;
+
+  const tbody = document.getElementById('stock-profit-table-body');
+  if (!tbody) return;
+
+  // Ordenar: primero los que tienen mayor ganancia proyectada, luego los que tienen stock, al final agotados
+  const sorted = [...rows].sort((a, b) => {
+    if ((b.val.totalUnits > 0) !== (a.val.totalUnits > 0)) {
+      return b.val.totalUnits > 0 ? 1 : -1;
+    }
+    return b.val.profit - a.val.profit || b.val.totalUnits - a.val.totalUnits;
+  });
+
+  if (!sorted.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted);">No hay cigarros registrados en el catálogo.</td></tr>`;
+    return;
+  }
+
+  let html = sorted.map(({ prod, val }) => {
+    const isOut = val.totalUnits <= 0;
+    const stockBadgeCls = isOut ? 'badge-neutral' : (val.totalUnits <= 20 ? 'badge-warning' : 'badge-info');
+
+    let profitCell = '';
+    let marginCell = '';
+    if (isOut) {
+      profitCell = `<span style="color:var(--text-muted);">S/ 0.00</span>`;
+      marginCell = `<span style="color:var(--text-muted);">-</span>`;
+    } else if (val.missingPrice) {
+      profitCell = `<span class="badge badge-warning">Sin precio configurado</span>`;
+      marginCell = `<button type="button" class="btn btn-secondary btn-sm btn-jump-edit-prod" data-id="${esc(prod.id)}">Configurar</button>`;
+    } else {
+      const profColor = val.profit >= 0 ? 'var(--success)' : 'var(--danger)';
+      profitCell = `<strong style="color:${profColor}; font-size:14px;">${val.profit >= 0 ? '+' : ''}${money(val.profit)}</strong>`;
+      marginCell = val.missingCost
+        ? `<span class="badge badge-warning" title="Costo en S/ 0.00">Sin costo</span>`
+        : `<span class="badge ${val.profit >= 0 ? 'badge-success' : 'badge-danger'}">${val.roiPct.toFixed(1)}%</span>`;
+    }
+
+    return `
+      <tr style="${isOut ? 'opacity:0.55;' : ''}">
+        <td>
+          <strong>${esc(prod.nombre)}</strong>
+          <div style="font-size:11px; color:var(--text-secondary);">${esc(prod.marca || '')}</div>
+        </td>
+        <td>
+          <span class="badge ${stockBadgeCls}">${esc(formatStockReadable(prod))}</span>
+          ${!isOut ? `<div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">${val.totalUnits.toLocaleString()} cajetillas</div>` : ''}
+        </td>
+        <td>${money(val.cost)}</td>
+        <td><strong>${money(val.revenue)}</strong></td>
+        <td>${profitCell}</td>
+        <td>${marginCell}</td>
+      </tr>`;
+  }).join('');
+
+  html += `
+    <tr style="background:var(--bg-app); font-weight:800; border-top:2px solid var(--border-strong);">
+      <td colspan="2">TOTAL INVENTARIO ACTUAL</td>
+      <td>${money(totalCost)}</td>
+      <td>${money(totalRevenue)}</td>
+      <td style="color:var(--success); font-size:15px;">+${money(totalProfit)}</td>
+      <td><span class="badge badge-success">${totalRoi.toFixed(1)}%</span></td>
+    </tr>`;
+
+  tbody.innerHTML = html;
+
+  tbody.querySelectorAll('.btn-jump-edit-prod').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pid = btn.getAttribute('data-id');
+      switchView('items-view');
+      setTimeout(() => {
+        document.querySelector(`.btn-edit-prod[data-id="${CSS.escape(pid)}"]`)?.click();
+      }, 60);
+    });
+  });
+}
+
 function renderAnalytics() {
+  renderStockProfitAnalytics();
+
   const validOrders = AppState.orders.filter((o) => o.estado_pago !== 'Anulado');
   const count = validOrders.length;
   const gross = validOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
@@ -2702,7 +2868,33 @@ function exportClientsCsv() {
 function exportAnalyticsCsv() {
   const valid = AppState.orders.filter((o) => o.estado_pago !== 'Anulado');
   const gross = valid.reduce((s, o) => s + (Number(o.total) || 0), 0);
-  let csv = `ANALITICAS DA LOGISTICS\r\nVentas Brutas:;${gross.toFixed(2)}\r\nTickets:;${valid.length}\r\n`;
+  const soldCost = valid.reduce((s, o) => s + (o.items || []).reduce((is, it) => is + (Number(it.costo) || 0) * (Number(it.qty) || 0), 0), 0);
+
+  const mode = AppState.stockProfitMode || 'actual';
+  let totStockCost = 0;
+  let totStockRev = 0;
+  let totStockProf = 0;
+
+  let stockRowsCsv = 'Cigarro;Marca;Stock Disponible;Equiv. Cajetillas;Costo Total (S/);Venta Estimada (S/);Ganancia Neta (S/);Rentabilidad (%)\r\n';
+  AppState.products.forEach((p) => {
+    const v = calculateProductStockValuation(p, mode);
+    totStockCost += v.cost;
+    totStockRev += v.revenue;
+    totStockProf += v.profit;
+    stockRowsCsv += `${p.nombre};${p.marca || ''};${formatStockReadable(p)};${v.totalUnits};${v.cost.toFixed(2)};${v.revenue.toFixed(2)};${v.profit.toFixed(2)};${v.roiPct.toFixed(1)}%\r\n`;
+  });
+
+  let csv = `ANALITICAS DA LOGISTICS (${new Date().toLocaleString('es-PE')})\r\n\r\n`;
+  csv += `=== GANANCIA PROYECTADA CON STOCK ACTUAL (Modo: ${mode.toUpperCase()}) ===\r\n`;
+  csv += `Capital Invertido (Costo Stock):;S/ ${totStockCost.toFixed(2)}\r\n`;
+  csv += `Venta Total Estimada:;S/ ${totStockRev.toFixed(2)}\r\n`;
+  csv += `Ganancia Neta con tu Stock:;S/ ${totStockProf.toFixed(2)}\r\n\r\n`;
+  csv += stockRowsCsv;
+  csv += `\r\n=== VENTAS YA REALIZADAS ===\r\n`;
+  csv += `Ventas Brutas:;S/ ${gross.toFixed(2)}\r\n`;
+  csv += `Tickets Emitidos:;${valid.length}\r\n`;
+  csv += `Ganancia Ya Obtenida:;S/ ${(gross - soldCost).toFixed(2)}\r\n`;
+
   downloadFile(`Analiticas_DaLogistics_${new Date().toISOString().slice(0, 10)}.csv`, csv);
 }
 
@@ -3366,8 +3558,16 @@ function bindEvents() {
 
   document.getElementById('btn-save-client-prices')?.addEventListener('click', saveClientPrices);
 
-  // Analíticas export
+  // Analíticas export y selector de modo de ganancia de stock
   document.getElementById('btn-export-analytics-excel')?.addEventListener('click', exportAnalyticsCsv);
+  document.querySelectorAll('#stock-profit-mode-tabs .subtab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#stock-profit-mode-tabs .subtab-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      AppState.stockProfitMode = btn.getAttribute('data-mode') || 'actual';
+      renderStockProfitAnalytics();
+    });
+  });
 
   // Configuración
   document.querySelectorAll('input[name="printer-width"]').forEach((r) => {

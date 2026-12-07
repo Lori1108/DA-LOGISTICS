@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0F2B45">
   <title>DA LOGISTICS — Punto de Venta</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/pos.css?v=20261207">
+  <link rel="stylesheet" href="/pos.css?v=20261207b">
 </head>
 <body class="print-80mm">
 
@@ -774,17 +774,74 @@
     <section id="analytics-view" class="view-pane">
       <div class="view-scroll-body">
         <div class="page-header">
-          <h2>Analíticas de Ventas</h2>
+          <h2>Analíticas de Ventas e Inventario</h2>
           <button type="button" class="btn btn-success btn-sm" id="btn-export-analytics-excel">📊 Exportar Analíticas (Excel)</button>
         </div>
 
+        <!-- Bloque 1: Ganancia con el Stock Actual -->
+        <div class="card" style="margin-bottom: 20px; border: 1.5px solid rgba(76, 175, 80, 0.35);">
+          <div class="card-title" style="flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <div>
+              <span style="font-size: 17px;">💰 Ganancia Proyectada con tu Stock Actual</span>
+              <div style="font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-top: 2px;">
+                Calcula cuánto dinero tienes invertido, cuánto recaudarás y cuánto ganarás al vender tu inventario actual.
+              </div>
+            </div>
+            <div class="subtabs" id="stock-profit-mode-tabs" style="margin-bottom: 0;">
+              <button type="button" class="subtab-btn active" data-mode="actual">Según Stock Actual</button>
+              <button type="button" class="subtab-btn" data-mode="cajetilla">Por Cajetilla</button>
+              <button type="button" class="subtab-btn" data-mode="paquete">Por Cartón</button>
+              <button type="button" class="subtab-btn" data-mode="cajon">Por Caja</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" style="margin-bottom: 16px;">
+            <div class="kpi-box">
+              <span>Capital Invertido (Costo Stock)</span>
+              <strong id="kpi-stock-cost">S/ 0.00</strong>
+            </div>
+            <div class="kpi-box highlight">
+              <span>Venta Total Estimada</span>
+              <strong id="kpi-stock-revenue">S/ 0.00</strong>
+            </div>
+            <div class="kpi-box green" style="border-width: 2px;">
+              <span style="color: var(--success); font-weight: 800;">Ganancia Neta con tu Stock</span>
+              <strong id="kpi-stock-profit" style="color: var(--success); font-size: 26px;">S/ 0.00</strong>
+            </div>
+            <div class="kpi-box">
+              <span>Rentabilidad sobre Costo</span>
+              <strong id="kpi-stock-roi">0.0%</strong>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Cigarro</th>
+                  <th>Stock Disponible</th>
+                  <th>Costo Total</th>
+                  <th>Venta Estimada</th>
+                  <th>Ganancia Neta</th>
+                  <th>Margen</th>
+                </tr>
+              </thead>
+              <tbody id="stock-profit-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Bloque 2: Rendimiento de Ventas Realizadas -->
+        <div style="font-size: 13px; font-weight: 800; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px;">
+          Ventas Ya Realizadas
+        </div>
         <div class="kpi-grid">
           <div class="kpi-box highlight">
-            <span>Ventas Brutas</span>
+            <span>Ventas Brutas Cobradas</span>
             <strong id="kpi-gross-sales">S/ 0.00</strong>
           </div>
           <div class="kpi-box">
-            <span>Tickets Pagados</span>
+            <span>Tickets Emitidos</span>
             <strong id="kpi-ticket-count">0</strong>
           </div>
           <div class="kpi-box">
@@ -792,7 +849,7 @@
             <strong id="kpi-average-ticket">S/ 0.00</strong>
           </div>
           <div class="kpi-box green">
-            <span>Margen de Ganancia</span>
+            <span>Ganancia Ya Obtenida</span>
             <strong id="kpi-profit-margin">S/ 0.00</strong>
           </div>
         </div>
@@ -1205,6 +1262,6 @@
   <!-- Librerías -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/app.js?v=20261207"></script>
+  <script src="/app.js?v=20261207b"></script>
 </body>
 </html>
