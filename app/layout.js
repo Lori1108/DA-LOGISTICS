@@ -11,16 +11,17 @@ export const viewport = {
 
 export const metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'DAA LOGISTICS — Punto de Venta y Distribución | DA LOGISTICS',
+  title: 'DAA LOGISTICS (DAA LOGISTIC) — Punto de Venta y Distribución',
   description:
-    'DAA LOGISTICS (DA LOGISTICS) — Sistema oficial de Punto de Venta (POS), Preventa, Rutas y Distribución Comercial.',
+    'DAA LOGISTICS / DAA LOGISTIC (DA LOGISTICS) — Sistema oficial de Punto de Venta (POS), Preventa, Rutas y Distribución Comercial.',
   applicationName: 'DAA LOGISTICS',
   keywords: [
     'DAA LOGISTICS',
+    'DAA LOGISTIC',
     'DAA Logistics',
+    'DAA Logistic',
     'DA LOGISTICS',
     'DAA LOGISTICS POS',
-    'DAA LOGISTICS Punto de Venta',
     'bilo-pos',
   ],
   robots: {
@@ -65,7 +66,7 @@ export default function RootLayout({ children }) {
       {
         '@type': 'Organization',
         name: 'DAA LOGISTICS',
-        alternateName: ['DA LOGISTICS', 'DAA Logistics POS'],
+        alternateName: ['DAA LOGISTIC', 'DA LOGISTICS', 'DAA Logistics POS'],
         url: SITE_URL,
         logo: `${SITE_URL}/logo.png`,
       },
