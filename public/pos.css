@@ -85,13 +85,20 @@ body.night-theme {
 
 html, body {
   height: 100%;
+  height: 100dvh;
   width: 100%;
+  max-width: 100vw;
   overflow: hidden;
   background: var(--bg-app);
   color: var(--text-primary);
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   font-size: 14px;
   line-height: 1.4;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
 }
 
 button, input, select, textarea {
@@ -477,8 +484,12 @@ button {
    CONTENEDOR DE VISTAS PRINCIPALES
    ========================================================================= */
 .pos-shell {
+  flex: 1;
+  min-height: 0;
   height: calc(100vh - var(--topbar-h));
+  height: calc(100dvh - var(--topbar-h));
   width: 100%;
+  max-width: 100vw;
   overflow: hidden;
   position: relative;
 }
@@ -517,6 +528,7 @@ button {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   overflow: hidden;
   background: var(--bg-app);
   border-right: 1px solid var(--border);
@@ -878,6 +890,7 @@ button {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   background: var(--bg-surface);
   overflow: hidden;
   position: relative;
@@ -1455,6 +1468,8 @@ body.night-theme .selected-client-info strong {
   border-radius: var(--radius-lg);
   padding: 18px;
   box-shadow: var(--shadow-xs);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .card-title {
@@ -1464,19 +1479,20 @@ body.night-theme .selected-client-info strong {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .split-2col {
   display: grid;
-  grid-template-columns: 370px 1fr;
+  grid-template-columns: minmax(0, 370px) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
 
 .split-receipts {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
@@ -1543,9 +1559,13 @@ textarea.form-control {
   box-shadow: 0 0 0 2px var(--bg-surface) inset;
 }
 
-/* Sub-tabs dentro de Artículos / Turnos */
+/* Sub-tabs dentro de Artículos / Turnos / Analíticas */
 .subtabs {
   display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
   background: var(--bg-muted);
   padding: 4px;
   border-radius: var(--radius-md);
@@ -1553,14 +1573,20 @@ textarea.form-control {
   margin-bottom: 16px;
 }
 
+.subtabs::-webkit-scrollbar {
+  display: none;
+}
+
 .subtab-btn {
   border: none;
   background: transparent;
-  padding: 8px 16px;
+  padding: 8px 14px;
   border-radius: 8px;
   font-size: 13px;
   font-weight: 700;
   color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .subtab-btn.active {
@@ -1572,7 +1598,9 @@ textarea.form-control {
 /* Tablas */
 .table-wrap {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -2109,27 +2137,84 @@ textarea.form-control {
   transform: translateX(-50%) translateY(0);
 }
 
+/* Fila de edición de artículos de un pedido */
+.edit-order-line-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 72px 92px 34px;
+  gap: 6px;
+  align-items: center;
+}
+
+/* Backdrop para el ticket en tablet portrait */
+.mobile-ticket-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.48);
+  z-index: 940;
+}
+
+.mobile-ticket-backdrop.open {
+  display: block;
+}
+
 /* =========================================================================
-   RESPONSIVIDAD (TABLET Y MÓVIL)
+   RESPONSIVIDAD COMPLETA (TABLET HORIZONTAL, TABLET VERTICAL Y CELULAR)
    ========================================================================= */
-@media (max-width: 1100px) {
+
+/* Tablet horizontal y laptops pequeñas (900px – 1180px) */
+@media (max-width: 1180px) {
   .pos-split {
-    grid-template-columns: 60% 40%;
+    grid-template-columns: 58% 42%;
   }
-  .split-2col, .split-receipts {
-    grid-template-columns: 1fr;
+
+  .pos-products-grid {
+    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+    gap: 12px;
+  }
+
+  .split-2col,
+  .split-receipts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topbar-view-subtitle {
+    display: none;
   }
 }
 
+/* Tablet vertical y celulares (< 900px) */
 @media (max-width: 899px) {
+  :root {
+    --topbar-h: 54px;
+  }
+
+  .pos-topbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    gap: 6px;
+  }
+
   .topbar-shift-pill span.shift-txt,
   .user-pill span.user-txt,
   .topbar-view-subtitle {
     display: none;
   }
 
+  .topbar-shift-pill {
+    padding: 6px 9px;
+  }
+
+  .user-pill {
+    padding: 3px;
+  }
+
   .pos-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pos-catalog-pane {
@@ -2137,32 +2222,49 @@ textarea.form-control {
   }
 
   .pos-grid-scroll {
-    padding-bottom: 84px;
+    padding: 12px 12px calc(84px + env(safe-area-inset-bottom));
   }
 
   .pos-products-grid {
-    grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
     gap: 10px;
   }
 
+  /* En tablet vertical (600px–899px) el ticket abre como panel lateral derecho limpio */
   .pos-ticket-pane {
     position: fixed;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 420px;
+    max-width: 100vw;
+    height: 100dvh;
     z-index: 950;
-    transform: translateY(100%);
+    box-shadow: var(--shadow-lg);
+    transform: translateX(105%);
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .pos-ticket-pane.mobile-open {
-    transform: translateY(0);
+    transform: translateX(0);
+  }
+
+  .ticket-footer {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
   }
 
   .mobile-ticket-bar {
     display: flex;
+    bottom: calc(10px + env(safe-area-inset-bottom));
   }
 
   .mobile-ticket-close {
     display: inline-flex;
+  }
+
+  .catalog-toolbar {
+    padding: 10px 12px;
+    gap: 8px;
   }
 
   .catalog-toolbar-row {
@@ -2170,8 +2272,17 @@ textarea.form-control {
   }
 
   .cat-select {
-    min-width: 0;
-    flex: 1;
+    min-width: 150px;
+    flex: 1 1 160px;
+    height: 42px;
+  }
+
+  .pos-search-box {
+    flex: 2 1 200px;
+  }
+
+  .pos-search-box input {
+    height: 42px;
   }
 
   .catalog-kpi-strip {
@@ -2179,11 +2290,302 @@ textarea.form-control {
   }
 
   .view-scroll-body {
-    padding: 14px 12px 32px;
+    padding: 14px 12px calc(32px + env(safe-area-inset-bottom));
   }
 
+  .page-header {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .page-header h2 {
+    font-size: 18px;
+  }
+
+  .page-actions {
+    width: 100%;
+  }
+
+  .page-actions > .form-control,
+  .page-actions > select.form-control,
+  .page-actions > input.form-control {
+    flex: 1 1 150px;
+    width: auto !important;
+    min-width: 0;
+  }
+
+  /* Evitar auto-zoom de iOS/Android al tocar inputs */
+  input,
+  select,
+  textarea,
+  .form-control,
+  .pos-search-box input,
+  .cat-select,
+  .client-zone-select,
+  .client-search-input {
+    font-size: 16px !important;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .kpi-box {
+    padding: 13px;
+    min-width: 0;
+  }
+
+  .kpi-box strong {
+    font-size: 20px !important;
+    word-break: break-word;
+  }
+}
+
+/* Celulares (< 600px) */
+@media (max-width: 599px) {
+  .topbar-brand img {
+    display: none;
+  }
+
+  .hamburger-btn {
+    width: 38px;
+    height: 38px;
+    font-size: 20px;
+  }
+
+  .topbar-title {
+    font-size: 14px;
+  }
+
+  .conn-pill {
+    padding: 5px 8px;
+    font-size: 11px;
+    max-width: 112px;
+  }
+
+  #conn-status-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .topbar-icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+
+  /* En celular: 2 columnas exactas de tarjetas de cigarros sin deformarse */
+  .pos-products-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .cig-card-media {
+    height: 94px;
+  }
+
+  .cig-color-initials {
+    font-size: 22px;
+  }
+
+  .cig-card-body {
+    padding: 9px 10px 10px;
+    gap: 4px;
+  }
+
+  .cig-card-name {
+    font-size: 13px;
+  }
+
+  .cig-card-price-row {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+
+  .cig-price-main {
+    font-size: 14.5px;
+  }
+
+  .cig-price-sub {
+    font-size: 10.5px;
+  }
+
+  .cig-stock-pill {
+    font-size: 10.5px;
+    padding: 4px 6px;
+  }
+
+  /* Ticket ocupa toda la pantalla como hoja inferior fluida en celular */
+  .pos-ticket-pane {
+    left: 0;
+    right: 0;
+    width: 100%;
+    transform: translateY(105%);
+  }
+
+  .pos-ticket-pane.mobile-open {
+    transform: translateY(0);
+  }
+
+  .client-picker-row {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+
+  .mobile-ticket-bar {
+    left: 10px;
+    right: 10px;
+    height: 52px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+
+  .card {
+    padding: 13px;
+    border-radius: 12px;
+  }
+
+  .card-title {
+    font-size: 15px;
+  }
+
+  .subtab-btn {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+
+  .form-grid-2,
+  .form-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  /* Mantener las 3 presentaciones (Cajetilla | Cartón | Caja) lado a lado compactas en el modal */
   .tier-buttons-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .tier-btn {
+    padding: 10px 4px;
+  }
+
+  .tier-btn-label {
+    font-size: 12px;
+  }
+
+  .tier-btn-units {
+    font-size: 9.5px;
+  }
+
+  .tier-btn-price {
+    font-size: 13.5px;
+  }
+
+  .tier-btn-stock {
+    font-size: 9.5px;
+  }
+
+  /* Modales adaptados tipo bottom-sheet limpio en celular */
+  .modal-backdrop {
+    padding: 8px;
+    align-items: flex-end;
+  }
+
+  .modal-box {
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 16px;
+  }
+
+  .modal-head {
+    padding: 13px 15px;
+  }
+
+  .modal-head h3 {
+    font-size: 15.5px;
+  }
+
+  .modal-body {
+    padding: 14px 15px;
+  }
+
+  .modal-foot {
+    padding: 12px 15px calc(12px + env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+  }
+
+  .pay-hero {
+    padding: 12px 10px;
+    margin-bottom: 12px;
+  }
+
+  .pay-hero strong {
+    font-size: 30px;
+  }
+
+  .pay-method-tile {
+    height: 48px;
+    font-size: 13px;
+  }
+
+  .thermal-paper {
+    max-width: 100%;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 9px 8px;
+    font-size: 12px;
+  }
+
+  /* Edición de pedido: apilar líneas limpiamente sin desbordar */
+  .edit-order-line-grid {
+    grid-template-columns: minmax(0, 1fr) 1fr 34px;
+    background: var(--bg-app);
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+
+  .edit-order-line-grid .eo-name {
+    grid-column: 1 / 3;
+  }
+
+  .edit-order-line-grid .eo-del {
+    grid-column: 3 / 4;
+    grid-row: 1;
+  }
+
+  .edit-order-line-grid .eo-pres {
+    grid-column: 1 / 2;
+  }
+
+  .edit-order-line-grid .eo-qty {
+    grid-column: 2 / 3;
+  }
+
+  .edit-order-line-grid .eo-price {
+    grid-column: 3 / 4;
+    min-width: 68px;
+  }
+}
+
+/* Celulares muy pequeños (<= 360px) */
+@media (max-width: 360px) {
+  .kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pos-products-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .pay-methods-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

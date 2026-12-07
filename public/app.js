@@ -1649,6 +1649,7 @@ async function saveTicketAsPending() {
     (res.warnings || []).forEach((w) => showToast(`⚠️ ${w}`));
     resetTicket();
     document.getElementById('pos-ticket-pane')?.classList.remove('mobile-open');
+    document.getElementById('mobile-ticket-backdrop')?.classList.remove('open');
   } catch (err) {
     alert('No se pudo guardar el pedido: ' + err.message);
   } finally {
@@ -1762,6 +1763,7 @@ async function confirmCheckout() {
 
     closeModal('modal-checkout');
     document.getElementById('pos-ticket-pane')?.classList.remove('mobile-open');
+    document.getElementById('mobile-ticket-backdrop')?.classList.remove('open');
 
     if (res.offline) {
       showToast(`💾 Venta ${savedOrder.folio} guardada en cola offline`);
@@ -2309,7 +2311,7 @@ function openEditOrderModal(order) {
 function renderEditOrderItems() {
   const wrap = document.getElementById('edit-order-items');
   wrap.innerHTML = AppState.editOrderItems.map((it, i) => `
-    <div style="display:grid; grid-template-columns: 1fr 110px 72px 92px 34px; gap:6px; align-items:center;" data-eidx="${i}">
+    <div class="edit-order-line-grid" data-eidx="${i}">
       <input type="text" class="form-control eo-name" list="edit-product-datalist" value="${esc(it.nombre)}" placeholder="Cigarro" style="height:36px;">
       <select class="form-control eo-pres" style="height:36px;">
         <option value="cajetilla" ${it.presentacion === 'cajetilla' ? 'selected' : ''}>Cajetilla</option>
@@ -3533,13 +3535,18 @@ function bindEvents() {
     renderPosGrid();
   });
 
-  // Ticket móvil abrir/cerrar
-  document.getElementById('mobile-ticket-bar')?.addEventListener('click', () => {
+  // Ticket móvil / tablet abrir y cerrar
+  const openMobileTicket = () => {
     document.getElementById('pos-ticket-pane')?.classList.add('mobile-open');
-  });
-  document.getElementById('btn-close-mobile-ticket')?.addEventListener('click', () => {
+    document.getElementById('mobile-ticket-backdrop')?.classList.add('open');
+  };
+  const closeMobileTicket = () => {
     document.getElementById('pos-ticket-pane')?.classList.remove('mobile-open');
-  });
+    document.getElementById('mobile-ticket-backdrop')?.classList.remove('open');
+  };
+  document.getElementById('mobile-ticket-bar')?.addEventListener('click', openMobileTicket);
+  document.getElementById('btn-close-mobile-ticket')?.addEventListener('click', closeMobileTicket);
+  document.getElementById('mobile-ticket-backdrop')?.addEventListener('click', closeMobileTicket);
 
   // Cliente en Ticket
   const cSearch = document.getElementById('ticket-client-search');

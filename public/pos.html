@@ -2,11 +2,11 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0F2B45">
   <title>DA LOGISTICS — Punto de Venta</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/pos.css?v=20261207c">
+  <link rel="stylesheet" href="/pos.css?v=20261207d">
 </head>
 <body class="print-80mm">
 
@@ -263,6 +263,9 @@
           </div>
         </aside>
       </div>
+
+      <!-- Fondo oscuro para cerrar el ticket en tablet vertical -->
+      <div class="mobile-ticket-backdrop" id="mobile-ticket-backdrop"></div>
 
       <!-- Barra móvil fija para ver el ticket -->
       <button type="button" class="mobile-ticket-bar" id="mobile-ticket-bar">
@@ -1357,6 +1360,6 @@
   <!-- Librerías -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/app.js?v=20261207c"></script>
+  <script src="/app.js?v=20261207d"></script>
 </body>
 </html>
