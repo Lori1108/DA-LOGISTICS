@@ -53,9 +53,9 @@ export const metadata = {
       },
     ],
   },
-  ...(process.env.GOOGLE_SITE_VERIFICATION
-    ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }
-    : {}),
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION || 'Md-84B-mlLI1Dw-BpZqRhkebDS6F260nJGNvZS5kSF0',
+  },
 };
 
 export default function RootLayout({ children }) {
