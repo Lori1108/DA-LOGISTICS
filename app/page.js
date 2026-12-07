@@ -41,10 +41,10 @@ export default function LoginPage() {
       <div className="login-card">
         <div className="login-header">
           <div className="logo-container">
-            <img src="/logo.png" alt="DA LOGISTICS" className="login-logo" />
+            <img src="/logo.png" alt="DAA LOGISTICS" className="login-logo" />
           </div>
-          <h1>Bienvenido de nuevo</h1>
-          <p>Ingresa tus credenciales para acceder al POS</p>
+          <h1>DAA LOGISTICS</h1>
+          <p>Bienvenido · Ingresa tus credenciales para acceder al POS</p>
         </div>
         
         <form onSubmit={handleLogin} className="login-form">
