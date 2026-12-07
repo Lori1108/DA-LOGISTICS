@@ -1,852 +1,1210 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
-    <title>DA LOGISTICS - Punto de Venta Offline</title>
-    <!-- Leaflet CSS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+  <meta name="theme-color" content="#0F2B45">
+  <title>DA LOGISTICS — Punto de Venta</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <link rel="stylesheet" href="/pos.css?v=20261207">
 </head>
-<body class="cart-closed">
-    <div class="app-container">
-        <!-- BARRA LATERAL IZQUIERDA -->
-        <aside class="sidebar">
-            <div class="sidebar-logo">
-                <div class="corporate-logo" style="width: 100%; display: flex; justify-content: center; padding: 10px 0;">
-                    <img src="/logo.png" alt="DA LOGISTICS" style="max-width: 100%; height: 80px; object-fit: contain;" onerror="this.style.display='none'"/>
-                </div>
+<body class="print-80mm">
+
+  <!-- ===================== BARRA SUPERIOR ===================== -->
+  <header class="pos-topbar">
+    <div class="topbar-left">
+      <button type="button" class="hamburger-btn" id="btn-open-drawer" aria-label="Menú" title="Menú principal">☰</button>
+      <div class="topbar-brand">
+        <img src="/logo.png" alt="DA LOGISTICS" onerror="this.style.display='none'">
+        <div class="topbar-title-wrap">
+          <span class="topbar-title" id="topbar-view-title">Ventas (POS)</span>
+          <span class="topbar-view-subtitle" id="topbar-view-sub">DA LOGISTICS · bilo-pos</span>
+        </div>
+      </div>
+      <button type="button" class="topbar-shift-pill closed" id="topbar-shift-pill" title="Gestionar Turno / Caja">
+        <span>●</span>
+        <span class="shift-txt" id="topbar-shift-text">Turno cerrado</span>
+      </button>
+    </div>
+
+    <div class="topbar-right">
+      <button type="button" class="conn-pill online" id="conn-status-pill" title="Estado de conexión y sincronización">
+        <span class="conn-dot"></span>
+        <span id="conn-status-text">Online</span>
+      </button>
+
+      <div class="user-pill" title="Usuario conectado">
+        <span class="user-avatar" id="topbar-user-avatar">AD</span>
+        <span class="user-txt" id="topbar-user-name">BILO (Admin)</span>
+      </div>
+
+      <button type="button" class="topbar-icon-btn" id="btn-theme-toggle" title="Cambiar tema Día/Noche">🌙</button>
+      <button type="button" class="topbar-icon-btn danger" id="btn-topbar-logout" title="Cerrar sesión">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================== MENÚ LATERAL DESPLEGABLE (DRAWER) ===================== -->
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="nav-drawer" id="nav-drawer" aria-label="Navegación principal">
+    <div class="drawer-header">
+      <div class="drawer-header-top">
+        <img src="/logo.png" alt="DA LOGISTICS" class="drawer-logo" onerror="this.style.display='none'">
+        <button type="button" class="drawer-close-btn" id="btn-close-drawer" aria-label="Cerrar menú">✕</button>
+      </div>
+      <div class="drawer-user-meta">
+        <strong id="drawer-user-name">BILO (Admin)</strong>
+        <span id="drawer-shift-meta">Sin turno activo</span>
+      </div>
+    </div>
+
+    <nav class="drawer-menu">
+      <div class="drawer-section-label">Punto de Venta</div>
+      <button type="button" class="drawer-item active" data-view="pos-view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+        <span>Ventas (POS)</span>
+      </button>
+
+      <button type="button" class="drawer-item" data-view="receipts-view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+        <span>Recibos / Historial</span>
+        <span class="drawer-badge" id="drawer-pending-badge" style="display:none;">0</span>
+      </button>
+
+      <button type="button" class="drawer-item" data-view="shift-view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2"></circle><path d="M6 12h.01M18 12h.01"></path></svg>
+        <span>Turno / Caja</span>
+      </button>
+
+      <div class="drawer-section-label">Gestión</div>
+      <button type="button" class="drawer-item" data-view="items-view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+        <span>Artículos y Descuentos</span>
+      </button>
+
+      <button type="button" class="drawer-item" data-view="clients-view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+        <span>Clientes / Bodegas</span>
+      </button>
+
+      <button type="button" class="drawer-item" data-view="analytics-view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+        <span>Analíticas</span>
+      </button>
+
+      <div class="drawer-section-label">Rutas y Sistema</div>
+      <a class="drawer-item" href="/preventa.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+        <span>Preventa / Rutas</span>
+      </a>
+
+      <button type="button" class="drawer-item" data-view="settings-view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        <span>Configuración</span>
+      </button>
+    </nav>
+
+    <div class="drawer-footer">
+      <button type="button" class="drawer-logout-btn" id="btn-drawer-logout">Cerrar Sesión</button>
+    </div>
+  </aside>
+
+  <!-- Input oculto para importar archivos offline (.json) -->
+  <input type="file" id="offline-upload-input" accept=".json" style="display:none">
+
+  <!-- ===================== CONTENEDOR DE VISTAS ===================== -->
+  <main class="pos-shell">
+
+    <!-- ==================== VISTA 1: VENTAS (POS SPLIT-SCREEN) ==================== -->
+    <section id="pos-view" class="view-pane active">
+      <div class="pos-split">
+
+        <!-- PANEL IZQUIERDO (65%): CATÁLOGO VISUAL DE CIGARROS -->
+        <div class="pos-catalog-pane">
+          <div class="catalog-toolbar">
+            <div class="catalog-toolbar-row">
+              <select id="pos-category-select" class="cat-select" aria-label="Filtrar por categoría">
+                <option value="all">Todas las categorías</option>
+                <option value="Clásicos / Rojos">Clásicos / Rojos</option>
+                <option value="Mentolados / Cápsula">Mentolados / Cápsula</option>
+                <option value="Suaves / Gold">Suaves / Gold</option>
+                <option value="Accesorios">Accesorios</option>
+              </select>
+
+              <div class="pos-search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input type="text" id="pos-search-input" placeholder="Buscar cigarro, marca o código de barras..." autocomplete="off">
+                <button type="button" class="search-clear-btn" id="btn-clear-search" aria-label="Limpiar búsqueda">✕</button>
+              </div>
             </div>
 
+            <div class="catalog-toolbar-row" style="gap: 10px;">
+              <div class="brands-strip" id="pos-brands-strip">
+                <button type="button" class="brand-pill active" data-brand="all">Todas las marcas</button>
+              </div>
+              <div class="catalog-kpi-strip">
+                <span class="mini-kpi" id="mini-kpi-total">0 productos</span>
+                <span class="mini-kpi warn" id="mini-kpi-low" style="display:none;">0 bajo</span>
+                <span class="mini-kpi danger" id="mini-kpi-empty" style="display:none;">0 agotado</span>
+              </div>
+            </div>
+          </div>
 
-            <nav class="sidebar-nav">
-                <button class="nav-btn active" data-tab="pos-tab" id="btn-pos-tab">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
-                    <span>Nueva Venta</span>
-                </button>
-                <button class="nav-btn" data-tab="catalog-tab" id="btn-catalog-tab">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
-                    <span>Catálogo</span>
-                </button>
-                <button class="nav-btn" data-tab="history-tab" id="btn-history-tab">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                    <span>Pedidos</span>
-                </button>
-                <button class="nav-btn" data-tab="clients-tab" id="btn-clients-tab">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                    <span>Clientes</span>
-                </button>
-                <button class="nav-btn" data-tab="analytics-tab" id="btn-analytics-tab">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-                    <span>Analíticas</span>
-                </button>
-                <a class="nav-btn" href="/preventa.html" style="text-decoration: none;">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-                    <span>Preventa</span>
-                </a>
-                <div style="flex-grow: 1;"></div>
-                <button class="nav-btn" id="btn-logout" style="margin-top: auto; color: var(--danger);">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                    <span>Cerrar Sesión</span>
-                </button>
-            </nav>
+          <div class="pos-grid-scroll">
+            <div class="pos-products-grid" id="pos-products-grid">
+              <!-- Tarjetas táctiles de cigarros -->
+            </div>
+          </div>
+        </div>
 
-
-            <div class="sidebar-footer">
-                <div class="status-badge-container">
-                    <span class="status-dot"></span>
-                    <span class="status-text">Base de datos local lista</span>
-                </div>
+        <!-- PANEL DERECHO (35%): TICKET / PEDIDO ACTIVO -->
+        <aside class="pos-ticket-pane" id="pos-ticket-pane">
+          <div class="ticket-top">
+            <div class="ticket-title-row">
+              <h2>
+                Ticket
+                <span class="ticket-count-badge" id="ticket-count-badge">0</span>
+              </h2>
+              <div class="ticket-header-actions">
+                <button type="button" class="icon-chip-btn" id="btn-open-saved-tickets" title="Pedidos guardados / preventas pendientes">
+                  📋 <span id="saved-tickets-count">0</span>
+                </button>
+                <button type="button" class="icon-chip-btn danger" id="btn-clear-ticket" title="Vaciar ticket">🗑️</button>
+                <button type="button" class="icon-chip-btn mobile-ticket-close" id="btn-close-mobile-ticket">✕</button>
+              </div>
             </div>
 
+            <!-- Selector Cliente / Bodega -->
+            <div class="client-picker-row">
+              <select id="ticket-zone-select" class="client-zone-select" aria-label="Filtrar zona">
+                <option value="">Todas zonas</option>
+              </select>
+              <input type="text" id="ticket-client-search" class="client-search-input" placeholder="Buscar cliente o bodega..." autocomplete="off">
+              <div class="client-autocomplete" id="ticket-client-dropdown"></div>
+            </div>
+
+            <div class="selected-client-card" id="ticket-client-banner">
+              <div class="selected-client-info">
+                <strong>
+                  <span id="ticket-client-name">Cliente General</span>
+                  <span class="tariff-active-tag" id="ticket-tariff-tag" style="display:none;">Tarifa especial</span>
+                </strong>
+                <span id="ticket-client-meta">Venta mostrador</span>
+              </div>
+              <div style="display:flex; gap:4px; flex-shrink:0;">
+                <button type="button" class="icon-chip-btn" id="btn-quick-client-prices" title="Editar tarifas de este cliente">S/</button>
+                <button type="button" class="icon-chip-btn danger" id="btn-clear-ticket-client" title="Quitar cliente">✕</button>
+              </div>
+            </div>
+
+            <!-- Tipo de operación -->
+            <div class="op-type-group" id="op-type-group">
+              <button type="button" class="op-type-btn active" data-op="Venta Directa">Mostrador</button>
+              <button type="button" class="op-type-btn" data-op="Preventa Ruta">Preventa Ruta</button>
+              <button type="button" class="op-type-btn" data-op="Delivery">Delivery</button>
+            </div>
+
+            <!-- Campos opcionales para Delivery / Preventa -->
+            <div class="delivery-extra-box" id="delivery-extra-box">
+              <div class="delivery-extra-row">
+                <input type="date" id="delivery-date" title="Fecha de entrega">
+                <input type="time" id="delivery-time" title="Hora de entrega">
+              </div>
+              <div style="display:grid; grid-template-columns: 1fr 92px; gap:6px;">
+                <input type="text" id="delivery-address" placeholder="Dirección / referencia de entrega...">
+                <input type="number" id="flete-value" value="0" min="0" step="0.5" placeholder="Flete S/" title="Flete de envío (S/)">
+              </div>
+              <input type="hidden" id="delivery-lat">
+              <input type="hidden" id="delivery-lng">
+            </div>
+          </div>
+
+          <!-- Lista de ítems del ticket -->
+          <div class="ticket-items-scroll">
+            <div class="ticket-empty" id="ticket-empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+              <strong>Ticket vacío</strong>
+              <span style="font-size:12px;">Toca cualquier cigarro del catálogo para agregarlo</span>
+            </div>
+            <div id="ticket-items-list" style="display:none;"></div>
+          </div>
+
+          <!-- Pie fijo del ticket -->
+          <div class="ticket-footer">
+            <div class="ticket-quick-tools">
+              <button type="button" class="icon-chip-btn" id="btn-open-ticket-discount">🏷️ Descuento ticket</button>
+              <span id="ticket-active-discount-pill" class="badge badge-danger" style="display:none;"></span>
+            </div>
+
+            <div class="ticket-summary-lines">
+              <div class="sum-row">
+                <span>Subtotal</span>
+                <span id="summary-subtotal">S/ 0.00</span>
+              </div>
+              <div class="sum-row discount" id="summary-discount-row" style="display:none;">
+                <span>Descuentos</span>
+                <span id="summary-discount">-S/ 0.00</span>
+              </div>
+              <div class="sum-row" id="summary-flete-row" style="display:none;">
+                <span>Flete</span>
+                <span id="summary-flete">S/ 0.00</span>
+              </div>
+              <div class="sum-row grand-total">
+                <span>Total</span>
+                <span id="summary-total">S/ 0.00</span>
+              </div>
+            </div>
+
+            <div class="ticket-cta-row">
+              <button type="button" class="btn-save-ticket" id="btn-save-ticket">GUARDAR</button>
+              <button type="button" class="btn-charge-ticket" id="btn-charge-ticket">COBRAR</button>
+            </div>
+          </div>
         </aside>
+      </div>
 
-        <!-- PANEL DE CONTENIDO PRINCIPAL -->
-        <main class="main-content">
-            <!-- ENCABEZADO SUPERIOR -->
-            <header class="main-header">
-                <div class="search-container">
-                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                    <input type="text" id="search-input" placeholder="Buscar cigarros o marcas...">
-                </div>
-                <div class="header-stats" id="header-stats" style="display:flex; align-items:center; gap:10px;">
-                    <span class="stat-badge">
-                        <svg class="icon-small" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
-                        <span id="stat-products-count">Cargando inventario...</span>
-                    </span>
-                    <input type="file" id="offline-upload-input" style="display:none" onchange="handleOfflineUpload(event)">
-                    <button type="button" id="btn-theme-toggle" class="theme-toggle-btn" title="Cambiar Tema (Día/Noche)">
-                        <span class="theme-icon">🌙</span>
-                        <span class="theme-text">Modo Noche</span>
-                    </button>
-                </div>
-            </header>
+      <!-- Barra móvil fija para ver el ticket -->
+      <button type="button" class="mobile-ticket-bar" id="mobile-ticket-bar">
+        <span id="mobile-ticket-label">Ver Ticket (0 ítems)</span>
+        <span id="mobile-ticket-total">S/ 0.00 →</span>
+      </button>
+    </section>
 
-
-            <!-- CONTENIDO DINÁMICO DE PESTAÑAS -->
-            <div class="tab-content">
-                
-                <!-- PESTAÑA 1: NUEVO PEDIDO / POS -->
-                <section id="pos-tab" class="tab-pane active">
-                    <!-- Selector de marcas/categorías -->
-                    <div class="brands-bar-wrapper">
-                        <div class="brands-bar" id="brands-bar">
-                            <button class="brand-chip active" data-brand="all">Todos</button>
-                            <!-- Se poblará dinámicamente -->
-                        </div>
-                    </div>
-
-                    <!-- Panel de Estadísticas / Dashboard de Inventario -->
-                    <div class="pos-dashboard">
-                        <div class="dash-card">
-                            <div class="dash-card-icon bg-primary-light">
-                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
-                            </div>
-                            <div class="dash-card-details">
-                                <h3 id="dash-total-products">0</h3>
-                                <span>Total Productos</span>
-                            </div>
-                        </div>
-                        <div class="dash-card warning">
-                            <div class="dash-card-icon bg-warning-light">
-                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-                            </div>
-                            <div class="dash-card-details">
-                                <h3 id="dash-low-stock">0</h3>
-                                <span>Stock Bajo (Alertas)</span>
-                            </div>
-                        </div>
-                        <div class="dash-card danger">
-                            <div class="dash-card-icon bg-danger-light">
-                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
-                            </div>
-                            <div class="dash-card-details">
-                                <h3 id="dash-out-of-stock">0</h3>
-                                <span>Agotados</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="pos-layout">
-                        <!-- Cuadrícula de Productos -->
-                        <div class="menu-section">
-                            <h2 class="section-title" id="menu-title">Menú de Cigarros</h2>
-                            <div class="products-grid" id="products-grid">
-                                <!-- Se poblará dinámicamente -->
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- PESTAÑA 2: CATÁLOGO -->
-                <section id="catalog-tab" class="tab-pane">
-                    <div class="catalog-layout">
-                        <!-- Formulario de Registro/Edición -->
-                        <div class="catalog-form-container">
-                            <h2 class="form-title" id="catalog-form-title">Registrar Nuevo Cigarro</h2>
-                            <form id="catalog-form">
-                                <input type="hidden" id="edit-product-id" value="">
-                                
-                                <div class="form-group">
-                                    <label for="prod-name">Nombre del Cigarro *</label>
-                                    <input type="text" id="prod-name" required placeholder="Ej. Marlboro Red">
-                                </div>
-
-                                <div class="form-group">
-                                    <label for="prod-brand">Marca *</label>
-                                    <input type="text" id="prod-brand" required placeholder="Ej. Marlboro">
-                                </div>
-
-                                <div class="form-group">
-                                    <label for="prod-desc">Descripción / Detalles</label>
-                                    <textarea id="prod-desc" rows="2" placeholder="Ej. Sabor clásico, filtro corcho"></textarea>
-                                </div>
-
-                                <div class="form-group">
-                                    <label for="prod-flete">Costo de Flete (S/) *</label>
-                                    <input type="number" id="prod-flete" step="0.01" min="0" value="0.00" placeholder="Flete por producto">
-                                </div>
-
-                                <!-- Cajetilla -->
-                                <div class="form-row-2col">
-                                    <div class="form-group">
-                                        <label for="price-cajetilla">Precio Cajetilla (S/) *</label>
-                                        <input type="number" id="price-cajetilla" step="0.01" min="0" required value="0.00">
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="cost-cajetilla">Costo Cajetilla (S/) *</label>
-                                        <input type="number" id="cost-cajetilla" step="0.01" min="0" required value="0.00">
-                                    </div>
-                                </div>
-                                <div class="form-group">
-                                    <label for="stock-cajetilla">Stock Cajetilla *</label>
-                                    <input type="number" id="stock-cajetilla" min="0" required value="0">
-                                </div>
-
-                                <!-- Paquete -->
-                                <div class="form-row-2col">
-                                    <div class="form-group">
-                                        <label for="price-paquete">Precio Paquete (S/) *</label>
-                                        <input type="number" id="price-paquete" step="0.01" min="0" required value="0.00">
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="cost-paquete">Costo Paquete (S/) *</label>
-                                        <input type="number" id="cost-paquete" step="0.01" min="0" required value="0.00">
-                                    </div>
-                                </div>
-                                <div class="form-group">
-                                    <label for="stock-paquete">Stock Paquete *</label>
-                                    <input type="number" id="stock-paquete" min="0" required value="0">
-                                </div>
-
-                                <!-- Cajon -->
-                                <div class="form-row-2col">
-                                    <div class="form-group">
-                                        <label for="price-cajon">Precio Cajón (S/) *</label>
-                                        <input type="number" id="price-cajon" step="0.01" min="0" required value="0.00">
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="cost-cajon">Costo Cajón (S/) *</label>
-                                        <input type="number" id="cost-cajon" step="0.01" min="0" required value="0.00">
-                                    </div>
-                                </div>
-                                <div class="form-group">
-                                    <label for="stock-cajon">Stock Cajón *</label>
-                                    <input type="number" id="stock-cajon" min="0" required value="0">
-                                </div>
-
-                                <div class="form-group">
-                                    <label>Foto del Producto</label>
-                                    <div class="image-upload-wrapper">
-                                        <div class="image-preview-container" id="img-form-preview-container">
-                                            <span class="preview-placeholder">Sin imagen</span>
-                                            <img id="img-form-preview" src="" alt="Vista previa" style="display: none;">
-                                        </div>
-                                        <div class="image-upload-controls">
-                                            <label class="btn-file-label" for="prod-image-file">Seleccionar foto...</label>
-                                            <input type="file" id="prod-image-file" accept="image/*">
-                                            <button type="button" class="btn-danger-outline" id="btn-remove-form-img" style="display: none;">Quitar</button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="form-actions">
-                                    <button type="submit" class="btn-primary" id="btn-submit-product">Guardar Cigarro</button>
-                                    <button type="button" class="btn-secondary" id="btn-clear-catalog-form">Cancelar / Limpiar</button>
-                                </div>
-                            </form>
-                        </div>
-
-                        <!-- Lista de Productos en Catálogo -->
-                        <div class="catalog-list-container">
-                            <div class="catalog-list-header">
-                                <h2>Cigarros Registrados</h2>
-                                <div class="catalog-actions-row">
-                                    <button type="button" class="btn-primary btn-sm" id="btn-download-order-sheet" style="background-color: var(--success); border-color: var(--success);" title="Descargar hoja de pedido sugerido para proveedores en formato Excel (CSV)">
-                                        Pedir a Proveedores (Excel)
-                                    </button>
-                                    <button type="button" class="btn-secondary btn-sm" id="btn-export-inventory" title="Exportar inventario a JSON">
-                                        Exportar Inventario
-                                    </button>
-                                    <button type="button" class="btn-secondary btn-sm" id="btn-import-inventory" title="Importar inventario desde JSON">
-                                        Importar Inventario
-                                    </button>
-                                    <input type="file" id="file-import-inventory" accept=".json" style="display: none;">
-                                    <div class="catalog-search">
-                                        <input type="text" id="catalog-search-input" placeholder="Buscar en catálogo...">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="table-responsive">
-                                <table class="catalog-table" id="products-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Foto</th>
-                                            <th>Cigarro / Marca</th>
-                                            <th>P. Cajetilla</th>
-                                            <th>P. Paquete</th>
-                                            <th>P. Cajón</th>
-                                            <th>Inventario (C/P/CJ)</th>
-                                            <th>Existencias Reales (Caj.)</th>
-                                            <th>Acciones</th>
-                                        </tr>
-                                    </thead>
-
-                                    <tbody id="catalog-table-body">
-                                        <!-- Se poblará dinámicamente -->
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- PESTAÑA 3: HISTORIAL -->
-                <section id="history-tab" class="tab-pane">
-                    <div class="history-layout">
-                        <!-- Lista de Pedidos -->
-                        <div class="history-list-container">
-                            <div class="history-list-header" style="flex-wrap: wrap; gap: 8px;">
-                                <h2>Pedidos Registrados</h2>
-                                <div style="display:flex; gap: 8px; align-items:center;">
-                                    <button type="button" id="btn-sync-offline" class="btn-primary btn-sm" title="Subir pedidos offline" onclick="document.getElementById('offline-upload-input').click()" style="background:#2ecc71; border-color:#27ae60; font-size:11px; padding:6px 10px;">
-                                        ☁️ Sincronizar Offline
-                                    </button>
-                                    <button type="button" class="btn-primary btn-sm" id="btn-export-all-orders-excel" style="background-color: var(--success); border-color: var(--success); font-size:11px; padding:6px 10px;" title="Descargar historial de todos los pedidos en un archivo Excel (CSV)">Exportar Todo (Excel)</button>
-                                    <div class="history-search">
-                                        <input type="text" id="history-search-input" placeholder="Buscar por cliente...">
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="table-responsive">
-                                <table class="history-table" id="history-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Folio</th>
-                                            <th>Cliente</th>
-                                            <th>Fecha</th>
-                                            <th>Total</th>
-                                            <th>Método</th>
-                                            <th>Acciones</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="history-table-body">
-                                        <!-- Se poblará dinámicamente -->
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <!-- Detalles del Pedido Seleccionado -->
-                        <div class="history-details-container" id="history-details-container">
-                            <div class="details-empty-state" id="details-empty-state">
-                                <svg class="icon-large" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                                <p>Selecciona un pedido de la lista para ver su detalle de venta</p>
-                            </div>
-                            <div class="order-details-card" id="order-details-card" style="display: none;">
-                                <div class="order-details-header">
-                                    <div>
-                                        <h3 id="details-folio">PED-00000000</h3>
-                                        <span id="details-date">Fecha: -</span>
-                                    </div>
-                                    <div style="display:flex; gap:8px;">
-                                        <button class="btn-primary btn-sm" id="btn-edit-order" style="padding:6px 10px; font-size:11px; background-color: var(--warning); border-color: var(--warning); color: #000;" title="Modificar este pedido (cargar al carrito y anular este registro)">Editar Pedido</button>
-                                        <button class="btn-primary btn-sm" id="btn-print-history-order" style="padding:6px 10px; font-size:11px;">Descargar PDF</button>
-                                        <button class="btn-primary btn-sm" id="btn-export-order-excel" style="padding:6px 10px; font-size:11px; background-color: var(--success); border-color: var(--success);" title="Descargar este pedido en formato de hoja de cálculo Excel (CSV)">Descargar Excel</button>
-                                        <button class="btn-danger-outline btn-sm" id="btn-delete-order">Eliminar Venta</button>
-                                    </div>
-                                </div>
-                                <div class="order-details-client">
-                                    <p><strong>Cliente:</strong> <span id="details-client-name">-</span></p>
-                                    <p><strong>Teléfono:</strong> <span id="details-client-phone">-</span></p>
-                                    <p><strong>Método de Pago:</strong> <span id="details-payment-method" class="payment-badge">-</span></p>
-                                </div>
-                                <div class="order-details-items">
-                                    <h4>Detalles del Pedido</h4>
-                                    <ul class="details-items-list" id="details-items-list">
-                                        <!-- Se poblará dinámicamente -->
-                                    </ul>
-                                </div>
-                                <div class="order-details-summary">
-                                    <div class="summary-row">
-                                        <span>Total:</span>
-                                        <span id="details-total" class="total-price">S/0.00</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- PESTAÑA 4: CLIENTES -->
-                <section id="clients-tab" class="tab-pane">
-                    <div class="catalog-layout">
-                        <!-- Formulario de Registro/Edición de Clientes -->
-                        <div class="catalog-form-container">
-                            <h2 class="form-title" id="client-form-title">Registrar Nuevo Cliente</h2>
-                            <form id="client-form">
-                                <input type="hidden" id="edit-client-id" value="">
-                                
-                                <div class="form-group">
-                                    <label for="c-name">Nombre Completo *</label>
-                                    <input type="text" id="c-name" required placeholder="Ej. Juan Pérez">
-                                </div>
-
-                                <div class="form-group">
-                                    <label for="c-phone">Teléfono / Celular *</label>
-                                    <input type="text" id="c-phone" required placeholder="Ej. 11 2345-6789">
-                                </div>
-
-                                <div class="form-group">
-                                    <label for="c-email">Correo Electrónico</label>
-                                    <input type="email" id="c-email" placeholder="Ej. juan@correo.com">
-                                </div>
-
-                                <div class="form-group">
-                                    <label for="c-zona">Zona / Localidad</label>
-                                    <input type="text" id="c-zona" placeholder="Ej. BELLAVISTA">
-                                </div>
-
-                                <div class="form-group">
-                                    <label for="c-address">Dirección de Entrega</label>
-                                    <div style="display:flex; gap:8px; flex-direction:column;">
-                                        <input type="text" id="c-address" placeholder="Ej. Calle Falsa 123" style="width:100%;">
-                                        <button type="button" id="btn-search-map" class="btn-secondary" style="padding: 6px 10px; width:100%;">📍 Fijar Ubicación Exacta en Mapa</button>
-                                    </div>
-                                    <input type="hidden" id="c-lat" value="">
-                                    <input type="hidden" id="c-lng" value="">
-                                    <div id="client-map" style="height: 250px; width: 100%; border-radius: var(--radius-sm); margin-top: 10px; display: none; border: 1px solid var(--border-color); z-index:1;"></div>
-                                    <p id="map-helper-text" style="display:none; font-size:11px; color:var(--text-secondary); margin-top:5px; text-align:center;">Toca en el mapa o arrastra el marcador para guardar las coordenadas exactas.</p>
-                                </div>
-
-                                <div class="form-actions">
-                                    <button type="submit" class="btn-primary" id="btn-submit-client">Guardar Cliente</button>
-                                    <button type="button" class="btn-secondary" id="btn-clear-client-form">Cancelar / Limpiar</button>
-                                </div>
-                            </form>
-                        </div>
-
-                        <!-- Directorio de Clientes -->
-                        <div class="catalog-list-container">
-                            <div class="catalog-list-header" style="flex-wrap: wrap; gap: 8px;">
-                                <h2>Directorio de Clientes</h2>
-                                <div class="catalog-actions-row">
-                                    <button type="button" class="btn-primary btn-sm" id="btn-export-clients-excel" style="background-color: var(--success); border-color: var(--success); font-size:11px; padding:6px 10px;" title="Exportar directorio de clientes a Excel (CSV)">Exportar Excel</button>
-                                    <button type="button" class="btn-secondary btn-sm" id="btn-import-clients-excel" style="font-size:11px; padding:6px 10px;" title="Importar clientes desde un archivo Excel (CSV)">Importar Excel</button>
-                                    <input type="file" id="file-import-clients" accept=".csv" style="display: none;">
-                                    <div class="catalog-search" style="display:flex; gap:8px;">
-                                        <select id="client-dir-zone-select" style="padding:6px; border:1px solid var(--border-color); border-radius:4px; font-size:12px;">
-                                            <option value="">Todas las Zonas</option>
-                                        </select>
-                                        <input type="text" id="client-search-input" placeholder="Buscar clientes...">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="table-responsive">
-                                <table class="catalog-table" id="clients-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Cliente</th>
-                                            <th>Zona</th>
-                                            <th>Contacto</th>
-                                            <th>Compras</th>
-                                            <th>Total Gastado</th>
-                                            <th>Acciones</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="clients-table-body">
-                                        <!-- Se poblará dinámicamente -->
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- PESTAÑA 5: ANALÍTICAS -->
-                <section id="analytics-tab" class="tab-pane">
-                    <div class="analytics-dashboard">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--border-color); padding-bottom: 15px;">
-                            <h2 style="font-size: 18px; font-weight: 700; color: var(--text-primary);">Tablero de Analíticas</h2>
-                            <button type="button" class="btn-primary btn-sm" id="btn-export-analytics-excel" style="background-color: var(--success); border-color: var(--success); font-size:11px; padding:6px 12px; font-weight:700;" title="Exportar analíticas a Excel (CSV)">Exportar Analíticas (Excel)</button>
-                        </div>
-                        <!-- KPI Cards -->
-                        <div class="kpi-grid">
-                            <div class="kpi-card">
-                                <div class="kpi-header">
-                                    <span>Ventas Brutas</span>
-                                    <div class="kpi-icon bg-primary-light">
-                                        <svg class="icon-small" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-                                    </div>
-                                </div>
-                                <h2 id="kpi-gross-sales">S/0.00</h2>
-                                <p class="kpi-sub">Total acumulado en caja</p>
-                            </div>
-                            <div class="kpi-card">
-                                <div class="kpi-header">
-                                    <span>Ventas (Tickets)</span>
-                                    <div class="kpi-icon bg-success-light">
-                                        <svg class="icon-small" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-                                    </div>
-                                </div>
-                                <h2 id="kpi-ticket-count">0</h2>
-                                <p class="kpi-sub">Transacciones registradas</p>
-                            </div>
-                            <div class="kpi-card">
-                                <div class="kpi-header">
-                                    <span>Ticket Promedio</span>
-                                    <div class="kpi-icon bg-warning-light">
-                                        <svg class="icon-small" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                                    </div>
-                                </div>
-                                <h2 id="kpi-average-ticket">S/0.00</h2>
-                                <p class="kpi-sub">Valor promedio por ticket</p>
-                            </div>
-                            <div class="kpi-card" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(5, 150, 105, 0.2) 100%); border: 1px solid rgba(16, 185, 129, 0.3);">
-                                <div class="kpi-header">
-                                    <span style="color: #059669; font-weight: 700;">Margen de Ganancia</span>
-                                    <div class="kpi-icon bg-success-light">
-                                        <svg class="icon-small" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-                                    </div>
-                                </div>
-                                <h2 id="kpi-profit-margin" style="color: #059669;">S/0.00</h2>
-                                <p class="kpi-sub" style="color: #047857;">Utilidad bruta (Ventas - Costos)</p>
-                            </div>
-                        </div>
-
-                        <!-- Detalle de Analíticas -->
-                        <div class="analytics-details">
-                            <!-- Ventas por Método de Pago -->
-                            <div class="analytics-card">
-                                <h3>Métodos de Pago Utilizados</h3>
-                                <div class="progress-bar-list" id="payment-methods-analytics">
-                                    <!-- Dinámico: Efectivo, Tarjeta, Transferencia -->
-                                </div>
-                            </div>
-                            
-                            <!-- Ranking de Productos Más Vendidos -->
-                            <div class="analytics-card">
-                                <h3>Top Productos Más Vendidos</h3>
-                                <div class="ranking-list" id="top-products-analytics">
-                                    <!-- Dinámico: lista de productos más vendidos -->
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
+    <!-- ==================== VISTA 2: RECIBOS / HISTORIAL ==================== -->
+    <section id="receipts-view" class="view-pane">
+      <div class="view-scroll-body">
+        <div class="page-header">
+          <div>
+            <h2>Recibos / Historial</h2>
+          </div>
+          <div class="page-actions">
+            <div class="subtabs" style="margin-bottom:0;" id="receipts-status-tabs">
+              <button type="button" class="subtab-btn active" data-filter="all">Todos</button>
+              <button type="button" class="subtab-btn" data-filter="Pagado">Pagados</button>
+              <button type="button" class="subtab-btn" data-filter="Pendiente">Guardados</button>
+              <button type="button" class="subtab-btn" data-filter="Anulado">Anulados</button>
             </div>
-        </main>
+            <input type="text" id="receipts-search-input" class="form-control" placeholder="Buscar folio o cliente..." style="width:210px; height:36px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-offline-file">☁️ Subir Offline</button>
+            <button type="button" class="btn btn-success btn-sm" id="btn-export-all-orders">📊 Exportar Excel</button>
+          </div>
+        </div>
 
-        <!-- PANEL DERECHO: FACTURA / CARRITO (Flotante o Anclado) -->
-        <aside class="invoice-section" id="invoice-sidebar">
-            <div class="invoice-header-wrapper">
-                <h2 class="invoice-title">Factura actual</h2>
-                <button type="button" class="btn-close-drawer" id="btn-close-invoice-drawer">✕ Cerrar</button>
+        <div class="split-receipts">
+          <div class="card" style="padding:0; overflow:hidden;">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Folio</th>
+                    <th>Cliente</th>
+                    <th>Operación</th>
+                    <th>Fecha</th>
+                    <th>Total</th>
+                    <th>Estado</th>
+                  </tr>
+                </thead>
+                <tbody id="receipts-table-body"></tbody>
+              </table>
             </div>
-            
-            <!-- Datos del Cliente -->
-            <div class="client-form">
-                <div class="form-group-small">
-                    <label for="zone-select-input">Zona / Localidad</label>
-                    <select id="zone-select-input" style="width:100%; padding:8px; border-radius:4px; border:1px solid #ddd; margin-bottom:10px;">
-                        <option value="">Todas las Zonas</option>
-                        <!-- Se poblará dinámicamente -->
+          </div>
+
+          <div class="card" id="receipt-detail-card">
+            <div id="receipt-detail-empty" style="text-align:center; padding:42px 16px; color:var(--text-muted);">
+              <p style="font-weight:700;">Selecciona un recibo de la lista para ver su detalle, reimprimir o anular.</p>
+            </div>
+            <div id="receipt-detail-body" style="display:none;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+                <div>
+                  <h3 id="rd-folio" style="font-size:18px; font-weight:800;">PED-000</h3>
+                  <div id="rd-meta" style="font-size:12px; color:var(--text-secondary); margin-top:2px;">-</div>
+                </div>
+                <span id="rd-status-badge" class="badge badge-success">Pagado</span>
+              </div>
+
+              <div style="background:var(--bg-app); padding:12px; border-radius:10px; margin-bottom:14px; font-size:13px; display:grid; gap:4px;">
+                <div><strong>Cliente:</strong> <span id="rd-client">-</span></div>
+                <div><strong>Teléfono:</strong> <span id="rd-phone">-</span></div>
+                <div><strong>Operación:</strong> <span id="rd-op">-</span> · <strong>Método:</strong> <span id="rd-method">-</span></div>
+                <div id="rd-delivery-row" style="display:none;"><strong>Entrega:</strong> <span id="rd-delivery">-</span></div>
+              </div>
+
+              <div style="margin-bottom:14px;">
+                <h4 style="font-size:12px; text-transform:uppercase; color:var(--text-secondary); margin-bottom:8px;">Artículos</h4>
+                <div id="rd-items-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+              </div>
+
+              <div style="border-top:1px dashed var(--border-strong); padding-top:10px; margin-bottom:16px; display:grid; gap:4px; font-size:13.5px;">
+                <div style="display:flex; justify-content:space-between;"><span>Subtotal</span><span id="rd-subtotal">S/ 0.00</span></div>
+                <div style="display:flex; justify-content:space-between; color:var(--danger);" id="rd-disc-row"><span>Descuento</span><span id="rd-discount">-S/ 0.00</span></div>
+                <div style="display:flex; justify-content:space-between; font-size:18px; font-weight:800;"><span>TOTAL</span><span id="rd-total" style="color:var(--brand);">S/ 0.00</span></div>
+                <div id="rd-cash-row" style="display:none; font-size:12px; color:var(--text-secondary);">Recibido: <strong id="rd-received">S/ 0.00</strong> · Vuelto: <strong id="rd-change">S/ 0.00</strong></div>
+              </div>
+
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button type="button" class="btn btn-success btn-sm" id="btn-rd-charge" style="display:none;">💵 Cargar y Cobrar</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-rd-print">🖨️ Reimprimir</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-rd-pdf">📄 PDF</button>
+                <button type="button" class="btn btn-warning btn-sm" id="btn-rd-edit">✏️ Editar</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-rd-excel">📊 Excel</button>
+                <button type="button" class="btn btn-danger-outline btn-sm" id="btn-rd-void">🚫 Anular (Devolver Stock)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VISTA 3: TURNO / CAJA ==================== -->
+    <section id="shift-view" class="view-pane">
+      <div class="view-scroll-body">
+        <div class="page-header">
+          <h2>Turno / Caja</h2>
+        </div>
+
+        <!-- Estado SIN turno abierto -->
+        <div id="shift-closed-panel" class="card" style="max-width:520px; margin-bottom:22px;">
+          <h3 class="card-title">Abrir Nuevo Turno de Caja</h3>
+          <p style="color:var(--text-secondary); font-size:13px; margin-bottom:16px;">
+            Ingresa el fondo inicial de efectivo en caja para comenzar a registrar ingresos, salidas y ventas del turno.
+          </p>
+          <form id="form-open-shift">
+            <div class="form-group">
+              <label for="shift-opening-cash">Fondo Inicial en Efectivo (S/) *</label>
+              <input type="number" id="shift-opening-cash" class="form-control" step="0.01" min="0" value="0.00" required style="font-size:20px; height:48px;">
+            </div>
+            <div class="form-group">
+              <label for="shift-opening-notes">Notas de apertura (opcional)</label>
+              <input type="text" id="shift-opening-notes" class="form-control" placeholder="Ej. Turno mañana — caja principal">
+            </div>
+            <button type="submit" class="btn btn-success btn-lg" style="width:100%;">🔓 Abrir Turno</button>
+          </form>
+        </div>
+
+        <!-- Estado CON turno abierto -->
+        <div id="shift-open-panel" style="display:none; margin-bottom:22px;">
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <span>Fondo Inicial</span>
+              <strong id="sh-opening">S/ 0.00</strong>
+            </div>
+            <div class="kpi-box green">
+              <span>Ventas en Efectivo</span>
+              <strong id="sh-sales-cash">S/ 0.00</strong>
+            </div>
+            <div class="kpi-box">
+              <span>Yape/Plin · Transf. · Tarjeta</span>
+              <strong id="sh-sales-digital">S/ 0.00</strong>
+            </div>
+            <div class="kpi-box highlight">
+              <span>Efectivo Esperado en Caja</span>
+              <strong id="sh-expected">S/ 0.00</strong>
+            </div>
+          </div>
+
+          <div class="split-receipts">
+            <!-- Movimientos de efectivo -->
+            <div class="card">
+              <h3 class="card-title">
+                <span>Movimientos de Efectivo</span>
+                <span class="badge badge-info" id="sh-meta-badge">Turno activo</span>
+              </h3>
+              <form id="form-cash-movement" style="margin-bottom:16px;">
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label>Tipo de Movimiento</label>
+                    <select id="mov-type" class="form-control">
+                      <option value="in">➕ Ingreso de Efectivo</option>
+                      <option value="out">➖ Salida / Gasto</option>
                     </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Monto (S/)</label>
+                    <input type="number" id="mov-amount" class="form-control" step="0.01" min="0.01" required placeholder="0.00">
+                  </div>
                 </div>
-                <div class="form-group-small" style="position:relative;">
-                    <label for="client-select-input">Buscar / Seleccionar Cliente</label>
-                    <div style="display:flex; gap:6px;">
-                        <input type="text" id="client-select-input" placeholder="Buscar por nombre o teléfono..." autocomplete="off">
-                        <button type="button" class="btn-secondary" id="btn-clear-selected-client" style="padding:6px 10px; font-size:11px; display:none;" title="Quitar cliente seleccionado">✕</button>
-                    </div>
-                    <div class="client-dropdown" id="client-dropdown" style="display:none;">
-                        <!-- Se poblará dinámicamente -->
-                    </div>
+                <div class="form-group">
+                  <label>Motivo / Concepto</label>
+                  <input type="text" id="mov-reason" class="form-control" placeholder="Ej. Pago combustible reparto, sencillo, viáticos..." required>
                 </div>
-                <!-- Inputs ocultos que guardan el estado seleccionado de cliente -->
-                <input type="hidden" id="client-name" value="Cliente General">
-                <input type="hidden" id="client-phone" value="-">
-                
-                <div class="selected-client-badge" id="selected-client-badge" style="display:none;">
-                    Cliente: <strong id="selected-client-name-display">-</strong>
-                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Registrar Movimiento</button>
+              </form>
 
-                <!-- Datos de Entrega -->
-                <div class="delivery-details" style="margin-top: 12px; border-top: 1px dashed var(--border-color); padding-top: 12px;">
-                    <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; display: block;">Datos de Entrega (Opcional)</label>
-                    <div style="display: flex; gap: 8px; margin-bottom: 8px;">
-                        <input type="date" id="delivery-date" style="flex: 1; padding: 6px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: 12px; background: var(--bg-app); color: var(--text-primary);">
-                        <input type="time" id="delivery-time" style="flex: 1; padding: 6px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: 12px; background: var(--bg-app); color: var(--text-primary);">
-                    </div>
-                    <input type="text" id="delivery-address" placeholder="Dirección de entrega..." style="width: 100%; padding: 6px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: 12px; background: var(--bg-app); color: var(--text-primary);">
-                    <input type="hidden" id="delivery-lat">
-                    <input type="hidden" id="delivery-lng">
-                </div>
+              <div style="font-size:12px; font-weight:800; color:var(--text-secondary); margin-bottom:8px;">Detalle de Ventas del Turno</div>
+              <div id="sh-methods-breakdown" style="display:grid; gap:6px; font-size:13px; margin-bottom:14px; background:var(--bg-app); padding:10px 12px; border-radius:10px;"></div>
+
+              <div style="font-size:12px; font-weight:800; color:var(--text-secondary); margin-bottom:8px;">Historial de Ingresos / Salidas</div>
+              <div id="sh-movements-list" style="display:flex; flex-direction:column; gap:6px; max-height:220px; overflow-y:auto;"></div>
             </div>
 
-            <!-- Items del Carrito -->
-            <div class="cart-items-wrapper">
-                <div class="cart-empty-state" id="cart-empty-state">
-                    <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather feather-shopping-cart"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
-                    <p>El carrito de compras está vacío</p>
+            <!-- Arqueo y Cierre de Turno -->
+            <div class="card">
+              <h3 class="card-title">Cierre de Turno y Arqueo</h3>
+              <form id="form-close-shift">
+                <div class="form-group">
+                  <label for="shift-actual-cash">Efectivo Contado Físicamente (S/) *</label>
+                  <input type="number" id="shift-actual-cash" class="form-control" step="0.01" min="0" required placeholder="0.00" style="font-size:22px; height:50px;">
                 </div>
-                <div class="cart-items-list" id="cart-items-list" style="display: none;">
-                    <!-- Se poblará dinámicamente -->
+
+                <div id="shift-diff-banner" class="cash-change-banner" style="margin-bottom:14px;">
+                  <span>Diferencia (Arqueo)</span>
+                  <strong id="shift-diff-amount">S/ 0.00</strong>
                 </div>
+
+                <div class="form-group">
+                  <label for="shift-close-notes">Observaciones de cierre</label>
+                  <textarea id="shift-close-notes" class="form-control" rows="2" placeholder="Opcional..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-danger btn-lg" style="width:100%;">🔒 Cerrar Turno</button>
+              </form>
             </div>
-
-            <!-- Resumen y Pago -->
-            <div class="invoice-summary-container">
-                <div class="invoice-summary">
-                    <div class="summary-line">
-                        <span>Sub Total</span>
-                        <span id="summary-subtotal">S/0.00</span>
-                    </div>
-                    <div class="summary-line">
-                        <span>Descuento</span>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <select id="discount-type" style="padding:4px 6px; font-size:12px; border-radius:4px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-primary);">
-                                <option value="none">Sin Desc.</option>
-                                <option value="percent">Porcentaje (%)</option>
-                                <option value="fixed">Monto Fijo (S/)</option>
-                            </select>
-                            <input type="number" id="discount-value" value="0" min="0" style="width:60px; padding:4px 6px; font-size:12px; border-radius:4px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-primary); text-align:right;">
-                        </div>
-                    </div>
-                    <div class="summary-line" id="discount-total-row" style="display:none; color:var(--danger);">
-                        <span>Descuento Aplicado</span>
-                        <span id="summary-discount">-S/0.00</span>
-                    </div>
-                    <div class="summary-line">
-                        <span>Flete de Envío</span>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <span style="font-size:12px; color:var(--text-secondary);">S/</span>
-                            <input type="number" id="flete-value" value="0.00" step="0.5" min="0" style="width:70px; padding:4px 6px; font-size:12px; border-radius:4px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-primary); text-align:right;">
-                        </div>
-                    </div>
-                    <hr class="summary-divider">
-                    <div class="summary-line total">
-                        <span>Total de Pago</span>
-                        <span id="summary-total">S/0.00</span>
-                    </div>
-                </div>
-
-                <!-- Método de Pago -->
-                <div class="payment-method-selector">
-                    <label class="payment-btn active" id="pay-cash">
-                        <input type="radio" name="payment-method" value="Efectivo" checked style="display:none;">
-                        <svg class="icon-small" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2" ry="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
-                        <span>Efectivo</span>
-                    </label>
-                    <label class="payment-btn" id="pay-card">
-                        <input type="radio" name="payment-method" value="Tarjeta" style="display:none;">
-                        <svg class="icon-small" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
-                        <span>Tarjeta</span>
-                    </label>
-                    <label class="payment-btn" id="pay-transfer">
-                        <input type="radio" name="payment-method" value="Transferencia" style="display:none;">
-                        <svg class="icon-small" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
-                        <span>Transferencia</span>
-                    </label>
-                </div>
-
-                <!-- Acción de Registro -->
-                <button class="btn-primary btn-large" id="btn-place-order">
-                    <span>Registrar Venta (F12)</span>
-                </button>
-            </div>
-        </aside>
-    </div>
-
-    <!-- SECCIÓN DE IMPRESIÓN DEL TICKET (OCULTA POR DEFECTO EN PANTALLA) -->
-    <div id="print-ticket-receipt" class="print-receipt-container">
-        <div class="receipt-header">
-            <img src="/logo.png" alt="DA LOGISTICS" style="max-width: 180px; height: auto; margin-bottom: 10px; display: block; margin-left: auto; margin-right: auto;" onerror="this.style.display='none'"/>
-            <p class="receipt-divider">================================</p>
+          </div>
         </div>
-        <div class="receipt-info">
-            <p><strong>Folio:</strong> <span id="receipt-folio">-</span></p>
-            <p><strong>Fecha:</strong> <span id="receipt-date">-</span></p>
-            <p><strong>Cliente:</strong> <span id="receipt-client">-</span></p>
-            <p><strong>Método:</strong> <span id="receipt-payment">-</span></p>
-            <p class="receipt-divider">--------------------------------</p>
-        </div>
-        <table class="receipt-items-table">
-            <thead>
+
+        <!-- Historial de turnos cerrados -->
+        <div class="card">
+          <h3 class="card-title">Turnos Cerrados Recientes</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
                 <tr>
-                    <th style="text-align:left;">Cant | Item</th>
-                    <th style="text-align:right;">Sub</th>
+                  <th>ID</th>
+                  <th>Responsable</th>
+                  <th>Apertura / Cierre</th>
+                  <th>Fondo</th>
+                  <th>Ventas Efec.</th>
+                  <th>Digital</th>
+                  <th>Esperado</th>
+                  <th>Contado</th>
+                  <th>Diferencia</th>
                 </tr>
+              </thead>
+              <tbody id="shift-history-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VISTA 4: ARTÍCULOS Y DESCUENTOS ==================== -->
+    <section id="items-view" class="view-pane">
+      <div class="view-scroll-body">
+        <div class="page-header">
+          <h2>Artículos y Descuentos</h2>
+          <div class="subtabs" style="margin-bottom:0;" id="items-subtabs">
+            <button type="button" class="subtab-btn active" data-sub="products">🚬 Cigarros / Catálogo</button>
+            <button type="button" class="subtab-btn" data-sub="discounts">🏷️ Descuentos</button>
+          </div>
+        </div>
+
+        <!-- SUBTAB: PRODUCTOS -->
+        <div id="items-products-panel">
+          <div class="split-2col">
+            <div class="card">
+              <h3 class="card-title" id="catalog-form-title">Registrar Nuevo Cigarro</h3>
+              <form id="catalog-form">
+                <input type="hidden" id="edit-product-id" value="">
+
+                <div class="form-group">
+                  <label for="prod-name">Nombre del Cigarro *</label>
+                  <input type="text" id="prod-name" class="form-control" required placeholder="Ej. Marlboro Rojo">
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="prod-brand">Marca *</label>
+                    <input type="text" id="prod-brand" class="form-control" required placeholder="Ej. Marlboro">
+                  </div>
+                  <div class="form-group">
+                    <label for="prod-category">Categoría</label>
+                    <select id="prod-category" class="form-control">
+                      <option value="Clásicos / Rojos">Clásicos / Rojos</option>
+                      <option value="Mentolados / Cápsula">Mentolados / Cápsula</option>
+                      <option value="Suaves / Gold">Suaves / Gold</option>
+                      <option value="Accesorios">Accesorios</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="prod-barcode">Código de Barras / SKU</label>
+                    <input type="text" id="prod-barcode" class="form-control" placeholder="Opcional">
+                  </div>
+                  <div class="form-group">
+                    <label for="prod-flete">Flete Referencial (S/)</label>
+                    <input type="number" id="prod-flete" class="form-control" step="0.01" min="0" value="0">
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>Color de Cajetilla (si no tiene foto)</label>
+                  <div class="color-swatches" id="prod-color-swatches">
+                    <button type="button" class="color-swatch-btn active" data-color="#DC2626" style="background:#DC2626;" title="Rojo Clásico"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#1B4A96" style="background:#1B4A96;" title="Azul"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#16A34A" style="background:#16A34A;" title="Verde Menta"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#D97706" style="background:#D97706;" title="Gold / Dorado"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#7C3AED" style="background:#7C3AED;" title="Mora / Cápsula"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#0EA5E9" style="background:#0EA5E9;" title="Celeste Ice"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#1E293B" style="background:#1E293B;" title="Negro / Intenso"></button>
+                    <input type="color" id="prod-color-input" value="#DC2626" style="width:34px; height:30px; border:none; background:none; cursor:pointer;">
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="prod-desc">Descripción</label>
+                  <textarea id="prod-desc" class="form-control" rows="2" placeholder="Ej. Sabor clásico, cápsula doble menta..."></textarea>
+                </div>
+
+                <div style="background:var(--bg-app); padding:10px; border-radius:10px; margin-bottom:12px;">
+                  <div style="font-size:11.5px; font-weight:800; color:var(--brand); margin-bottom:8px;">CAJETILLA / PACK (20 cigarrillos)</div>
+                  <div class="form-grid-3">
+                    <div class="form-group" style="margin-bottom:0;"><label>Precio S/</label><input type="number" id="price-cajetilla" class="form-control" step="0.01" min="0" value="0.00" required></div>
+                    <div class="form-group" style="margin-bottom:0;"><label>Costo S/</label><input type="number" id="cost-cajetilla" class="form-control" step="0.01" min="0" value="0.00" required></div>
+                    <div class="form-group" style="margin-bottom:0;"><label>Stock</label><input type="number" id="stock-cajetilla" class="form-control" min="0" value="0" required></div>
+                  </div>
+                </div>
+
+                <div style="background:var(--bg-app); padding:10px; border-radius:10px; margin-bottom:12px;">
+                  <div style="font-size:11.5px; font-weight:800; color:var(--brand); margin-bottom:8px;">CARTÓN / PAQUETE (10 cajetillas · 200 uds)</div>
+                  <div class="form-grid-3">
+                    <div class="form-group" style="margin-bottom:0;"><label>Precio S/</label><input type="number" id="price-paquete" class="form-control" step="0.01" min="0" value="0.00" required></div>
+                    <div class="form-group" style="margin-bottom:0;"><label>Costo S/</label><input type="number" id="cost-paquete" class="form-control" step="0.01" min="0" value="0.00" required></div>
+                    <div class="form-group" style="margin-bottom:0;"><label>Stock</label><input type="number" id="stock-paquete" class="form-control" min="0" value="0" required></div>
+                  </div>
+                </div>
+
+                <div style="background:var(--bg-app); padding:10px; border-radius:10px; margin-bottom:12px;">
+                  <div style="font-size:11.5px; font-weight:800; color:var(--brand); margin-bottom:8px;">CAJA / CAJÓN (50 cartones · 500 cajetillas)</div>
+                  <div class="form-grid-3">
+                    <div class="form-group" style="margin-bottom:0;"><label>Precio S/</label><input type="number" id="price-cajon" class="form-control" step="0.01" min="0" value="0.00" required></div>
+                    <div class="form-group" style="margin-bottom:0;"><label>Costo S/</label><input type="number" id="cost-cajon" class="form-control" step="0.01" min="0" value="0.00" required></div>
+                    <div class="form-group" style="margin-bottom:0;"><label>Stock</label><input type="number" id="stock-cajon" class="form-control" min="0" value="0" required></div>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>Foto del Producto</label>
+                  <div style="display:flex; align-items:center; gap:10px;">
+                    <div id="img-form-preview-container" style="width:64px; height:64px; border-radius:10px; background:var(--bg-muted); border:1px solid var(--border); overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                      <span class="preview-placeholder" style="font-size:10px; color:var(--text-muted);">Sin foto</span>
+                      <img id="img-form-preview" src="" alt="" style="width:100%; height:100%; object-fit:cover; display:none;">
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:6px; flex:1;">
+                      <input type="file" id="prod-image-file" accept="image/*" class="form-control" style="padding:7px; height:auto;">
+                      <button type="button" class="btn btn-danger-outline btn-sm" id="btn-remove-form-img" style="display:none; width:fit-content;">Quitar foto</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="display:flex; gap:8px;">
+                  <button type="submit" class="btn btn-primary" id="btn-submit-product" style="flex:1;">Guardar Cigarro</button>
+                  <button type="button" class="btn btn-secondary" id="btn-clear-catalog-form">Limpiar</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-title" style="flex-wrap:wrap;">
+                <span>Catálogo Registrado</span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                  <button type="button" class="btn btn-success btn-sm" id="btn-download-order-sheet">📦 Pedir Proveedores</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-export-inventory">Exportar JSON</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-import-inventory">Importar JSON</button>
+                  <input type="file" id="file-import-inventory" accept=".json" style="display:none;">
+                  <input type="text" id="catalog-search-input" class="form-control" placeholder="Buscar..." style="width:170px; height:34px;">
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Vista</th>
+                      <th>Cigarro / Categoría</th>
+                      <th>Cajetilla</th>
+                      <th>Cartón</th>
+                      <th>Caja</th>
+                      <th>Stock Disponible</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="catalog-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUBTAB: DESCUENTOS PREDEFINIDOS -->
+        <div id="items-discounts-panel" style="display:none;">
+          <div class="split-2col">
+            <div class="card">
+              <h3 class="card-title" id="disc-form-title">Nuevo Descuento Rápido</h3>
+              <form id="discount-form">
+                <input type="hidden" id="edit-discount-id" value="">
+                <div class="form-group">
+                  <label for="disc-name">Nombre del Descuento *</label>
+                  <input type="text" id="disc-name" class="form-control" required placeholder="Ej. Mayorista 10%, Promo Caja S/ 15">
+                </div>
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="disc-type">Tipo</label>
+                    <select id="disc-type" class="form-control">
+                      <option value="percent">Porcentaje (%)</option>
+                      <option value="fixed">Monto Fijo (S/)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="disc-value">Valor *</label>
+                    <input type="number" id="disc-value" class="form-control" step="0.01" min="0.01" required placeholder="Ej. 10">
+                  </div>
+                </div>
+                <div style="display:flex; gap:8px;">
+                  <button type="submit" class="btn btn-primary" style="flex:1;">Guardar Descuento</button>
+                  <button type="button" class="btn btn-secondary" id="btn-clear-discount-form">Limpiar</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <h3 class="card-title">Descuentos Activos en POS</h3>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Nombre</th>
+                      <th>Tipo</th>
+                      <th>Valor</th>
+                      <th>Estado</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="discounts-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VISTA 5: CLIENTES / BODEGAS ==================== -->
+    <section id="clients-view" class="view-pane">
+      <div class="view-scroll-body">
+        <div class="page-header">
+          <h2>Clientes / Bodegas y Tarifas</h2>
+          <div class="page-actions">
+            <button type="button" class="btn btn-success btn-sm" id="btn-export-clients-excel">📊 Exportar Excel</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-import-clients-excel">📥 Importar CSV</button>
+            <input type="file" id="file-import-clients" accept=".csv" style="display:none;">
+          </div>
+        </div>
+
+        <div class="split-2col">
+          <div class="card">
+            <h3 class="card-title" id="client-form-title">Registrar Nuevo Cliente / Bodega</h3>
+            <form id="client-form">
+              <input type="hidden" id="edit-client-id" value="">
+              <div class="form-group">
+                <label for="c-name">Nombre / Bodega *</label>
+                <input type="text" id="c-name" class="form-control" required placeholder="Ej. Bodega San Martín">
+              </div>
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="c-phone">Teléfono *</label>
+                  <input type="text" id="c-phone" class="form-control" required placeholder="999 999 999">
+                </div>
+                <div class="form-group">
+                  <label for="c-zona">Zona / Localidad</label>
+                  <input type="text" id="c-zona" class="form-control" placeholder="Ej. BELLAVISTA">
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="c-email">Correo (Opcional)</label>
+                <input type="email" id="c-email" class="form-control" placeholder="cliente@correo.com">
+              </div>
+              <div class="form-group">
+                <label for="c-address">Dirección de Entrega</label>
+                <input type="text" id="c-address" class="form-control" placeholder="Jr. / Av. / Referencia">
+                <button type="button" id="btn-search-map" class="btn btn-secondary btn-sm" style="margin-top:6px;">📍 Fijar Ubicación en Mapa</button>
+                <input type="hidden" id="c-lat">
+                <input type="hidden" id="c-lng">
+                <div id="client-map" style="height:220px; width:100%; border-radius:10px; margin-top:8px; display:none; border:1px solid var(--border); z-index:1;"></div>
+                <p id="map-helper-text" style="display:none; font-size:11px; color:var(--text-secondary); margin-top:4px;">Toca el mapa o arrastra el marcador para fijar coordenadas.</p>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button type="submit" class="btn btn-primary" id="btn-submit-client" style="flex:1;">Guardar Cliente</button>
+                <button type="button" class="btn btn-secondary" id="btn-clear-client-form">Limpiar</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="flex-wrap:wrap;">
+              <span>Directorio de Bodegas (<span id="clients-count-label">0</span>)</span>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="client-dir-zone-select" class="form-control" style="width:165px; height:34px;">
+                  <option value="">Todas las zonas</option>
+                </select>
+                <input type="text" id="client-search-input" class="form-control" placeholder="Buscar cliente..." style="width:190px; height:34px;">
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Cliente / Bodega</th>
+                    <th>Zona</th>
+                    <th>Teléfono</th>
+                    <th>Tarifa</th>
+                    <th>Compras</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="clients-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VISTA 6: ANALÍTICAS ==================== -->
+    <section id="analytics-view" class="view-pane">
+      <div class="view-scroll-body">
+        <div class="page-header">
+          <h2>Analíticas de Ventas</h2>
+          <button type="button" class="btn btn-success btn-sm" id="btn-export-analytics-excel">📊 Exportar Analíticas (Excel)</button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box highlight">
+            <span>Ventas Brutas</span>
+            <strong id="kpi-gross-sales">S/ 0.00</strong>
+          </div>
+          <div class="kpi-box">
+            <span>Tickets Pagados</span>
+            <strong id="kpi-ticket-count">0</strong>
+          </div>
+          <div class="kpi-box">
+            <span>Ticket Promedio</span>
+            <strong id="kpi-average-ticket">S/ 0.00</strong>
+          </div>
+          <div class="kpi-box green">
+            <span>Margen de Ganancia</span>
+            <strong id="kpi-profit-margin">S/ 0.00</strong>
+          </div>
+        </div>
+
+        <div class="split-receipts">
+          <div class="card">
+            <h3 class="card-title">Ventas por Método de Pago</h3>
+            <div id="payment-methods-analytics"></div>
+          </div>
+          <div class="card">
+            <h3 class="card-title">Top Cigarros Más Vendidos</h3>
+            <div id="top-products-analytics" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VISTA 7: CONFIGURACIÓN ==================== -->
+    <section id="settings-view" class="view-pane">
+      <div class="view-scroll-body">
+        <div class="page-header">
+          <h2>Configuración e Impresora Térmica</h2>
+        </div>
+
+        <div class="split-receipts">
+          <div class="card">
+            <h3 class="card-title">Impresora Térmica y Recibo</h3>
+            <form id="settings-form">
+              <div class="form-group">
+                <label>Ancho de Papel Térmico</label>
+                <div class="form-grid-2">
+                  <label class="pay-method-tile" id="opt-58mm" style="height:48px; cursor:pointer;">
+                    <input type="radio" name="printer-width" value="58mm" style="display:none;">
+                    <span>🖨️ 58 mm (Portátil)</span>
+                  </label>
+                  <label class="pay-method-tile active" id="opt-80mm" style="height:48px; cursor:pointer;">
+                    <input type="radio" name="printer-width" value="80mm" checked style="display:none;">
+                    <span>🖨️ 80 mm (Estándar)</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="set-business-name">Nombre en Encabezado del Ticket</label>
+                <input type="text" id="set-business-name" class="form-control" value="DA LOGISTICS">
+              </div>
+
+              <div class="form-group">
+                <label for="set-business-sub">Subtítulo / RUC / Teléfono</label>
+                <input type="text" id="set-business-sub" class="form-control" value="Distribuidora de Cigarros">
+              </div>
+
+              <div class="form-group">
+                <label for="set-receipt-footer">Mensaje al Pie del Ticket</label>
+                <textarea id="set-receipt-footer" class="form-control" rows="2">¡Gracias por su preferencia!</textarea>
+              </div>
+
+              <div class="form-group" style="flex-direction:row; align-items:center; gap:10px;">
+                <input type="checkbox" id="set-auto-print" style="width:18px; height:18px;">
+                <label for="set-auto-print" style="margin:0; font-size:13px; color:var(--text-primary);">Abrir diálogo de impresión automáticamente al confirmar cobro</label>
+              </div>
+
+              <div style="display:flex; gap:10px; margin-top:14px;">
+                <button type="submit" class="btn btn-primary" style="flex:1;">💾 Guardar Configuración</button>
+                <button type="button" class="btn btn-secondary" id="btn-test-print">🖨️ Prueba</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title">Sincronización Offline y Respaldo</h3>
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div style="background:var(--bg-app); padding:14px; border-radius:10px; font-size:13px;">
+                <div style="font-weight:800; margin-bottom:4px;">Cola Offline-First</div>
+                <div id="settings-sync-status" style="color:var(--text-secondary);">Todo sincronizado con Neon PostgreSQL.</div>
+              </div>
+              <button type="button" class="btn btn-primary" id="btn-force-sync">🔄 Sincronizar Ahora con Neon</button>
+              <button type="button" class="btn btn-secondary" id="btn-download-offline-html">📲 Descargar POS Offline (.html)</button>
+              <button type="button" class="btn btn-secondary" onclick="document.getElementById('offline-upload-input').click()">☁️ Importar Ventas desde Archivo Offline (.json)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================== MODAL 1: SELECTOR RÁPIDO DE PRESENTACIÓN (TIERS) ===================== -->
+  <div class="modal-backdrop" id="modal-tier">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="tier-modal-title">Seleccionar Presentación</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-tier">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="tier-product-banner">
+          <div class="tier-product-thumb" id="tier-thumb"></div>
+          <div style="min-width:0; flex:1;">
+            <strong id="tier-prod-name" style="font-size:15px; display:block;">-</strong>
+            <span id="tier-prod-stock-label" style="font-size:12px; color:var(--text-secondary);">-</span>
+          </div>
+          <span id="tier-tariff-badge" class="badge badge-warning" style="display:none;">Tarifa cliente</span>
+        </div>
+
+        <div class="tier-buttons-grid" id="tier-buttons-grid">
+          <button type="button" class="tier-btn active" data-tier="cajetilla">
+            <span class="tier-btn-label">Cajetilla</span>
+            <span class="tier-btn-units">Pack · 20 uds</span>
+            <span class="tier-btn-price" id="tier-price-cajetilla">S/ 0.00</span>
+            <span class="tier-btn-stock" id="tier-avail-cajetilla">0 disp.</span>
+          </button>
+          <button type="button" class="tier-btn" data-tier="paquete">
+            <span class="tier-btn-label">Cartón</span>
+            <span class="tier-btn-units">10 caj · 200 uds</span>
+            <span class="tier-btn-price" id="tier-price-paquete">S/ 0.00</span>
+            <span class="tier-btn-stock" id="tier-avail-paquete">0 disp.</span>
+          </button>
+          <button type="button" class="tier-btn" data-tier="cajon">
+            <span class="tier-btn-label">Caja</span>
+            <span class="tier-btn-units">50 cart · 10k uds</span>
+            <span class="tier-btn-price" id="tier-price-cajon">S/ 0.00</span>
+            <span class="tier-btn-stock" id="tier-avail-cajon">0 disp.</span>
+          </button>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="tier-price-input">Precio Unitario (S/)</label>
+            <input type="number" id="tier-price-input" class="form-control" step="0.01" min="0" style="height:48px; font-size:18px; font-weight:800;">
+          </div>
+          <div class="form-group">
+            <label>Cantidad</label>
+            <div class="qty-big-stepper">
+              <button type="button" class="qty-big-btn" id="tier-qty-minus">−</button>
+              <input type="number" id="tier-qty-input" class="qty-big-input" value="1" min="1">
+              <button type="button" class="qty-big-btn plus" id="tier-qty-plus">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="quick-qty-chips">
+          <button type="button" class="quick-qty-chip" data-add-qty="1">+1</button>
+          <button type="button" class="quick-qty-chip" data-add-qty="2">+2</button>
+          <button type="button" class="quick-qty-chip" data-add-qty="5">+5</button>
+          <button type="button" class="quick-qty-chip" data-add-qty="10">+10</button>
+        </div>
+
+        <div class="modal-subtotal-banner">
+          <span>Subtotal a agregar</span>
+          <strong id="tier-subtotal">S/ 0.00</strong>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-tier">Cancelar</button>
+        <button type="button" class="btn btn-success btn-lg" id="btn-tier-confirm" style="flex:1;">Agregar al Ticket</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL 2: EDITAR LÍNEA Y DESCUENTO POR ÍTEM ===================== -->
+  <div class="modal-backdrop" id="modal-line-edit">
+    <div class="modal-box narrow">
+      <div class="modal-head">
+        <h3 id="line-edit-title">Editar Ítem</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-line-edit">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="line-edit-qty">Cantidad</label>
+            <input type="number" id="line-edit-qty" class="form-control" min="1" value="1" style="font-size:17px; font-weight:800;">
+          </div>
+          <div class="form-group">
+            <label for="line-edit-price">Precio Unitario (S/)</label>
+            <input type="number" id="line-edit-price" class="form-control" step="0.01" min="0" style="font-size:17px; font-weight:800;">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Descuento en esta línea</label>
+          <div class="form-grid-2">
+            <select id="line-disc-type" class="form-control">
+              <option value="none">Sin descuento</option>
+              <option value="percent">Porcentaje (%)</option>
+              <option value="fixed">Monto Fijo (S/)</option>
+            </select>
+            <input type="number" id="line-disc-val" class="form-control" step="0.01" min="0" value="0">
+          </div>
+        </div>
+
+        <div id="line-preset-discounts" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;"></div>
+
+        <div class="modal-subtotal-banner">
+          <span>Subtotal línea</span>
+          <strong id="line-edit-subtotal">S/ 0.00</strong>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-danger-outline" id="btn-line-delete">🗑️ Quitar</button>
+        <button type="button" class="btn btn-primary" id="btn-line-save" style="flex:1;">Guardar Cambios</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL 3: DESCUENTO GENERAL AL TICKET ===================== -->
+  <div class="modal-backdrop" id="modal-ticket-discount">
+    <div class="modal-box narrow">
+      <div class="modal-head">
+        <h3>Descuento al Ticket</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-ticket-discount">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="ticket-preset-discounts" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;"></div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="td-type">Tipo</label>
+            <select id="td-type" class="form-control">
+              <option value="none">Sin descuento</option>
+              <option value="percent">Porcentaje (%)</option>
+              <option value="fixed">Monto Fijo (S/)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="td-value">Valor</label>
+            <input type="number" id="td-value" class="form-control" step="0.01" min="0" value="0">
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" id="btn-td-clear">Quitar</button>
+        <button type="button" class="btn btn-primary" id="btn-td-apply" style="flex:1;">Aplicar Descuento</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL 4: PANTALLA DE COBRO (CHECKOUT LOYVERSE) ===================== -->
+  <div class="modal-backdrop" id="modal-checkout">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Cobrar Venta</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-checkout">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="pay-hero">
+          <span>Total a Cobrar</span>
+          <strong id="checkout-total-display">S/ 0.00</strong>
+          <div id="checkout-client-sub" style="font-size:12px; color:var(--text-secondary); margin-top:4px;">Cliente General · Venta Directa</div>
+        </div>
+
+        <div style="font-size:12px; font-weight:800; color:var(--text-secondary); margin-bottom:8px; text-transform:uppercase;">Método de Pago</div>
+        <div class="pay-methods-grid" id="checkout-methods-grid">
+          <button type="button" class="pay-method-tile active" data-method="Efectivo">💵 Efectivo</button>
+          <button type="button" class="pay-method-tile" data-method="Yape / Plin">📱 Yape / Plin</button>
+          <button type="button" class="pay-method-tile" data-method="Transferencia">🏦 Transferencia</button>
+          <button type="button" class="pay-method-tile" data-method="Tarjeta">💳 Tarjeta</button>
+        </div>
+
+        <div class="cash-box" id="checkout-cash-box">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="checkout-cash-received">Efectivo Recibido (S/)</label>
+            <input type="number" id="checkout-cash-received" class="form-control" step="0.10" min="0" style="height:48px; font-size:22px; font-weight:800;">
+          </div>
+
+          <div class="cash-bills-row" id="checkout-bills-row">
+            <!-- Botones rápidos: Exacto, S/ 20, S/ 50, S/ 100, S/ 200 -->
+          </div>
+
+          <div class="cash-change-banner" id="checkout-change-banner">
+            <span id="checkout-change-label">Vuelto a entregar</span>
+            <strong id="checkout-change-amount">S/ 0.00</strong>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-checkout">Volver</button>
+        <button type="button" class="btn btn-success btn-lg" id="btn-confirm-checkout" style="flex:1;">✓ Confirmar Cobro</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL 5: VISTA PREVIA RECIBO TÉRMICO ===================== -->
+  <div class="modal-backdrop" id="modal-receipt-preview">
+    <div class="modal-box narrow">
+      <div class="modal-head">
+        <h3>¡Venta Registrada!</h3>
+        <button type="button" class="modal-close" id="btn-close-receipt-preview">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="receipt-stage">
+          <div class="thermal-paper" id="receipt-preview-paper"></div>
+        </div>
+      </div>
+      <div class="modal-foot" style="flex-direction:column; align-items:stretch; gap:8px;">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+          <button type="button" class="btn btn-primary" id="btn-preview-print">🖨️ Imprimir</button>
+          <button type="button" class="btn btn-secondary" id="btn-preview-pdf">📄 Descargar PDF</button>
+        </div>
+        <button type="button" class="btn btn-success btn-lg" id="btn-new-sale">✨ Nueva Venta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL 6: TARIFAS ESPECIALES POR CLIENTE ===================== -->
+  <div class="modal-backdrop" id="modal-client-prices">
+    <div class="modal-box wide">
+      <div class="modal-head">
+        <h3 id="cp-modal-title">Tarifas Especiales</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-client-prices">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:12px;">
+          Define precios personalizados para este cliente/bodega. Deja el campo vacío para usar el precio base del catálogo.
+        </p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Cigarro</th>
+                <th>Cajetilla (S/)</th>
+                <th>Cartón (S/)</th>
+                <th>Caja (S/)</th>
+              </tr>
             </thead>
-            <tbody id="receipt-items-body">
-                <!-- Se poblará por JS -->
-            </tbody>
-        </table>
-        <div class="receipt-totals">
-            <p class="receipt-divider">--------------------------------</p>
-            <div class="receipt-total-row">
-                <span>Subtotal:</span>
-                <span id="receipt-subtotal">S/0.00</span>
-            </div>
-            <div class="receipt-total-row" id="receipt-discount-row" style="display:none;">
-                <span>Descuento:</span>
-                <span id="receipt-discount">-S/0.00</span>
-            </div>
-            <div class="receipt-total-row main-total">
-                <strong>TOTAL:</strong>
-                <strong id="receipt-total">S/0.00</strong>
-            </div>
-            <p class="receipt-divider">================================</p>
+            <tbody id="cp-table-body"></tbody>
+          </table>
         </div>
-        <div class="receipt-footer">
-            <p>¡Gracias por su compra!</p>
-        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-client-prices">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btn-save-client-prices" style="flex:1;">💾 Guardar Tarifas</button>
+      </div>
     </div>
+  </div>
 
-    <!-- MODAL DE CONFIGURACIÓN DE PRODUCTO (PRECIO FLEXIBLE) -->
-    <div id="product-modal" class="modal-overlay" style="display:none;">
-        <div class="modal-card">
-            <div class="modal-header">
-                <h3 id="modal-cig-title">Marlboro Red (Marlboro)</h3>
-                <button type="button" class="btn-close-modal" id="btn-close-product-modal">✕</button>
-            </div>
-            <div class="modal-body">
-                <div class="modal-product-layout">
-                    <div class="modal-product-img" id="modal-cig-img-container">
-                        <!-- Se poblará por JS -->
-                    </div>
-                    <div class="modal-product-fields">
-                        <div class="form-group">
-                            <label>Presentación</label>
-                            <div class="modal-presentation-selector">
-                                <label class="modal-pres-option">
-                                    <input type="radio" name="modal-presentation" value="cajetilla" checked>
-                                    <span>Cajetilla</span>
-                                </label>
-                                <label class="modal-pres-option">
-                                    <input type="radio" name="modal-presentation" value="paquete">
-                                    <span>Paquete</span>
-                                </label>
-                                <label class="modal-pres-option">
-                                    <input type="radio" name="modal-presentation" value="cajon">
-                                    <span>Cajón</span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="form-group" style="margin-top:12px;">
-                            <span id="modal-stock-info" class="modal-stock-text ok">Stock disponible: -</span>
-                        </div>
-
-                        <div class="form-row-split">
-                            <div class="form-group">
-                                <label for="modal-price-input">Precio Unitario (S/)</label>
-                                <input type="number" id="modal-price-input" step="0.01" min="0" style="padding: 8px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-weight:700; width:100%;">
-                            </div>
-                            <div class="form-group">
-                                <label for="modal-qty-input">Cantidad</label>
-                                <div class="modal-qty-controls">
-                                    <button type="button" class="modal-qty-btn" id="btn-modal-qty-minus">-</button>
-                                    <input type="number" id="modal-qty-input" value="1" min="1" style="text-align:center; border:none; width:50px;">
-                                    <button type="button" class="modal-qty-btn" id="btn-modal-qty-plus">+</button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="modal-subtotal-box">
-                            <span>Subtotal:</span>
-                            <span id="modal-subtotal-display">S/0.00</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn-primary" id="btn-modal-add-to-cart" style="width:100%; padding:12px; font-weight:700;">Añadir al Carrito</button>
-            </div>
-        </div>
+  <!-- ===================== MODAL 7: TICKETS GUARDADOS / PREVENTAS ===================== -->
+  <div class="modal-backdrop" id="modal-saved-tickets">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Pedidos Guardados / Pendientes</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-saved-tickets">✕</button>
+      </div>
+      <div class="modal-body" id="saved-tickets-list" style="display:flex; flex-direction:column; gap:8px;"></div>
     </div>
+  </div>
 
-    <!-- MODAL EDITAR PEDIDO -->
-    <div id="edit-order-modal" class="modal-overlay" style="display:none; z-index: 1800;">
-        <div id="edit-order-modal-card" class="modal-card" style="width: 640px; max-width: 95%; max-height: 92vh; overflow-y: auto;">
-            <div class="modal-header">
-                <h3>✏️ Editar Pedido <span id="edit-order-folio" style="font-size:12px; color:var(--text-secondary);"></span></h3>
-                <button type="button" class="btn-close-modal" id="btn-close-edit-order">✕</button>
-            </div>
-            <div class="modal-body" style="padding: 18px;">
-                <input type="hidden" id="edit-order-id">
-                <div class="form-group">
-                    <label>Cliente *</label>
-                    <input type="text" id="edit-order-client" list="edit-client-datalist" placeholder="Nombre del cliente" style="width:100%; padding:9px 12px; border:1px solid var(--border-color); border-radius:8px; font-size:14px;">
-                    <datalist id="edit-client-datalist"></datalist>
-                </div>
-                <div class="form-row-2col">
-                    <div class="form-group">
-                        <label>Teléfono</label>
-                        <input type="text" id="edit-order-phone" placeholder="Teléfono" style="width:100%; padding:9px 12px; border:1px solid var(--border-color); border-radius:8px; font-size:14px;">
-                    </div>
-                    <div class="form-group">
-                        <label>Método de Pago</label>
-                        <select id="edit-order-method" style="width:100%; padding:9px 12px; border:1px solid var(--border-color); border-radius:8px; font-size:14px;">
-                            <option value="Efectivo">💵 Efectivo</option>
-                            <option value="Yape">📱 Yape</option>
-                            <option value="Plin">📱 Plin</option>
-                            <option value="Transferencia">🏦 Transferencia</option>
-                            <option value="Tarjeta">💳 Tarjeta</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label style="display:flex; justify-content:space-between; align-items:center;">
-                        <span>Productos del Pedido</span>
-                        <button type="button" class="btn-secondary btn-sm" id="btn-add-edit-item" style="padding:4px 10px; font-size:11px;">➕ Agregar Producto</button>
-                    </label>
-                    <datalist id="edit-product-datalist"></datalist>
-                    <div id="edit-order-items"></div>
-                </div>
-
-                <div class="form-group">
-                    <label>Descuento (S/)</label>
-                    <input type="number" id="edit-order-discount" value="0" min="0" step="0.01" style="width:100%; padding:9px 12px; border:1px solid var(--border-color); border-radius:8px; font-size:14px;" oninput="updateEditOrderTotals()">
-                </div>
-
-                <div class="order-details-summary" style="margin-top:6px;">
-                    <div class="summary-row"><span>Subtotal:</span><span id="edit-order-subtotal">S/0.00</span></div>
-                    <div class="summary-row"><span>Descuento:</span><span id="edit-order-discount-display">S/0.00</span></div>
-                    <div class="summary-row"><span>Total:</span><span id="edit-order-total" class="total-price">S/0.00</span></div>
-                </div>
-            </div>
-            <div class="modal-footer" style="display:flex; gap:10px; padding:14px 18px;">
-                <button type="button" class="btn-primary" id="btn-save-edit-order" style="flex:1; padding:12px; font-weight:700;">💾 Guardar Cambios</button>
-                <button type="button" class="btn-secondary" id="btn-cancel-edit-order" style="flex:1;">Cancelar</button>
-            </div>
+  <!-- ===================== MODAL 8: EDITAR PEDIDO DEL HISTORIAL ===================== -->
+  <div class="modal-backdrop" id="modal-edit-order">
+    <div class="modal-box wide">
+      <div class="modal-head">
+        <h3>✏️ Editar Pedido <span id="edit-order-folio" style="font-size:13px; color:var(--text-secondary);"></span></h3>
+        <button type="button" class="modal-close" data-close-modal="modal-edit-order">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="edit-order-id">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Cliente *</label>
+            <input type="text" id="edit-order-client" list="edit-client-datalist" class="form-control">
+            <datalist id="edit-client-datalist"></datalist>
+          </div>
+          <div class="form-group">
+            <label>Teléfono</label>
+            <input type="text" id="edit-order-phone" class="form-control">
+          </div>
         </div>
-    </div>
-
-    <!-- Modal Venta Exitosa -->
-    <div id="modal-sale-success" class="modal-overlay" style="display: none; z-index: 2000;">
-        <div class="modal" style="max-width: 400px;">
-            <div class="modal-header" style="border-bottom: none; padding-bottom: 0;">
-                <button class="close-modal" id="close-sale-success">&times;</button>
-            </div>
-            <div class="modal-body" style="text-align: center; padding-top: 0;">
-                <div style="width: 80px; height: 80px; background: var(--success-light); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px auto;">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width: 40px; height: 40px;"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                </div>
-                <h3 style="font-size: 24px; font-weight: 800; color: var(--text-primary); margin-bottom: 8px;">¡Venta Exitosa!</h3>
-                <p style="color: var(--text-secondary); margin-bottom: 24px; font-size: 15px;">La venta se ha registrado correctamente.<br><strong id="sale-success-folio" style="color: var(--text-primary);">Folio: ---</strong></p>
-                <div style="background: var(--bg-body); padding: 16px; border-radius: var(--radius-md); margin-bottom: 24px; text-align: left;">
-                    <p style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px;">¿Deseas el comprobante?</p>
-                    <p style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">Puedes descargar un ticket en PDF para enviarlo por WhatsApp o imprimirlo.</p>
-                </div>
-                <div style="display: flex; flex-direction: column; gap: 10px;">
-                    <button type="button" id="btn-download-receipt" class="btn-primary" style="width: 100%; padding: 14px; font-weight: 700; font-size: 15px;">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 18px; height: 18px; margin-right: 8px; display: inline-block; vertical-align: middle;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                        Descargar Ticket PDF
-                    </button>
-                    <button type="button" id="btn-skip-receipt" class="btn-outline" style="width: 100%; padding: 14px; font-weight: 600; font-size: 15px; border-color: transparent; color: var(--text-secondary);">
-                        Continuar sin descargar
-                    </button>
-                </div>
-            </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Método de Pago</label>
+            <select id="edit-order-method" class="form-control">
+              <option value="Efectivo">Efectivo</option>
+              <option value="Yape / Plin">Yape / Plin</option>
+              <option value="Transferencia">Transferencia</option>
+              <option value="Tarjeta">Tarjeta</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Descuento (S/)</label>
+            <input type="number" id="edit-order-discount" class="form-control" step="0.01" min="0" value="0">
+          </div>
         </div>
+        <div class="form-group">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <label style="margin:0;">Artículos</label>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-edit-item">➕ Agregar línea</button>
+          </div>
+          <datalist id="edit-product-datalist"></datalist>
+          <div id="edit-order-items" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+        <div style="background:var(--bg-app); padding:10px 14px; border-radius:10px; display:flex; justify-content:space-between; font-weight:800; font-size:16px;">
+          <span>Total actualizado:</span>
+          <span id="edit-order-total" style="color:var(--brand);">S/ 0.00</span>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-edit-order">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btn-save-edit-order" style="flex:1;">💾 Guardar Cambios</button>
+      </div>
     </div>
+  </div>
 
-    <!-- BOTÓN FLOTANTE PARA VER EL CARRITO (CARRITO FAB EN MÓVIL) -->
-    <button id="btn-mobile-cart-toggle" class="mobile-cart-toggle-fab" style="display:none;">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:24px; height:24px;"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
-        <span id="mobile-cart-badge" class="mobile-cart-badge">0</span>
-    </button>
+  <!-- ===================== ÁREA OCULTA PARA IMPRESIÓN TÉRMICA ===================== -->
+  <div id="thermal-print-area">
+    <div class="thermal-paper" id="thermal-print-paper"></div>
+  </div>
 
-    <!-- Librería offline-compatible para descarga directa de PDF -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <!-- Leaflet JS -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    
-    <script src="/app.js"></script>
+  <!-- Toast de notificaciones -->
+  <div class="pos-toast" id="pos-toast"></div>
+
+  <!-- Librerías -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="/app.js?v=20261207"></script>
 </body>
 </html>

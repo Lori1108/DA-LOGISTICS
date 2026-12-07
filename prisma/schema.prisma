@@ -92,3 +92,52 @@ model PreventaPlantilla {
 
   @@map("preventa_plantilla")
 }
+
+// ===================== MÓDULO POS LOYVERSE (TURNOS, DESCUENTOS, CONFIG) =====================
+// Creadas automáticamente mediante CREATE TABLE IF NOT EXISTS desde app/api/pos/route.js.
+
+model PosShift {
+  id             Int       @id @default(autoincrement())
+  userName       String    @map("user_name")
+  status         String    @default("open")
+  openedAt       DateTime  @default(now()) @map("opened_at")
+  closedAt       DateTime? @map("closed_at")
+  openingCash    Float     @default(0) @map("opening_cash")
+  cashMovements  Json      @default("[]") @map("cash_movements")
+  salesCash      Float     @default(0) @map("sales_cash")
+  salesYapePlin  Float     @default(0) @map("sales_yape_plin")
+  salesTransfer  Float     @default(0) @map("sales_transfer")
+  salesCard      Float     @default(0) @map("sales_card")
+  salesCount     Int       @default(0) @map("sales_count")
+  refundsTotal   Float     @default(0) @map("refunds_total")
+  expectedCash   Float     @default(0) @map("expected_cash")
+  actualCash     Float?    @map("actual_cash")
+  difference     Float?    @map("difference")
+  notes          String    @default("")
+
+  @@index([status, openedAt])
+  @@map("pos_shifts")
+}
+
+model PosDiscount {
+  id        Int      @id @default(autoincrement())
+  nombre    String
+  tipo      String   @default("percent") // 'percent' | 'fixed'
+  valor     Float    @default(0)
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("pos_discounts")
+}
+
+model PosSetting {
+  id               Int      @id @default(1)
+  printerWidth     String   @default("80mm") @map("printer_width")
+  businessName     String   @default("DA LOGISTICS") @map("business_name")
+  businessSubtitle String   @default("Distribuidora de Cigarros") @map("business_subtitle")
+  receiptFooter    String   @default("¡Gracias por su preferencia!") @map("receipt_footer")
+  autoPrint        Boolean  @default(false) @map("auto_print")
+  updatedAt        DateTime @default(now()) @map("updated_at")
+
+  @@map("pos_settings")
+}
