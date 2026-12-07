@@ -110,6 +110,56 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
+const MONTH_NAMES_ES = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+];
+
+function getCurrentMonthKey() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima',
+    year: 'numeric',
+    month: '2-digit',
+  }).format(new Date()).slice(0, 7);
+}
+
+function getOrderMonthKey(order) {
+  if (!order) return getCurrentMonthKey();
+  const f = String(order.fecha || '').trim();
+  const dmy = f.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (dmy) {
+    return `${dmy[3]}-${String(dmy[2]).padStart(2, '0')}`;
+  }
+  const ymd = f.match(/^(\d{4})[\/\-](\d{2})[\/\-](\d{2})/);
+  if (ymd) {
+    return `${ymd[1]}-${ymd[2]}`;
+  }
+  const idStr = `${order.id || ''} ${order.folio || ''}`;
+  const idMatch = idStr.match(/(20\d{2})(0[1-9]|1[0-2])\d{2}/);
+  if (idMatch) {
+    return `${idMatch[1]}-${idMatch[2]}`;
+  }
+  if (order.createdAtIso) {
+    const dt = new Date(order.createdAtIso);
+    if (!Number.isNaN(dt.getTime())) {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Lima',
+        year: 'numeric',
+        month: '2-digit',
+      }).format(dt).slice(0, 7);
+    }
+  }
+  return getCurrentMonthKey();
+}
+
+function formatMonthLabel(monthKey) {
+  if (!monthKey || monthKey === 'all') return 'Todos los meses';
+  const m = String(monthKey).match(/^(\d{4})-(\d{2})$/);
+  if (!m) return monthKey;
+  const idx = parseInt(m[2], 10) - 1;
+  return `${MONTH_NAMES_ES[idx] || m[2]} ${m[1]}`;
+}
+
 function downloadFile(filename, content, type = 'text') {
   const dataStr = type === 'base64'
     ? content
@@ -147,6 +197,7 @@ const AppState = {
   shiftHistory: [],
   discounts: [],
   settings: { ...DEFAULT_SETTINGS },
+  monthlyArchives: [],
 
   // Filtros POS
   activeCategory: 'all',
@@ -170,15 +221,19 @@ const AppState = {
 
   // Recibos / Historial
   receiptsFilter: 'all',
+  receiptsMonthFilter: 'all',
   selectedReceiptId: null,
+  selectedBulkIds: [],
+  pendingBulkDeleteIds: [],
   editOrderItems: [],
 
   // Catálogo foto / color
   uploadedImageBase64: '',
   selectedPackColor: '#DC2626',
 
-  // Analíticas de stock
+  // Analíticas de stock y meses
   stockProfitMode: 'actual', // 'actual' | 'cajetilla' | 'paquete' | 'cajon'
+  analyticsMonthFilter: 'all',
 
   // Red
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -224,6 +279,7 @@ function savePosCache() {
       shiftHistory: AppState.shiftHistory,
       discounts: AppState.discounts,
       settings: AppState.settings,
+      monthlyArchives: AppState.monthlyArchives,
       updatedAt: Date.now(),
     }));
   } catch (e) {
@@ -250,6 +306,7 @@ function loadLocalCaches() {
       if (Array.isArray(p.shiftHistory)) AppState.shiftHistory = p.shiftHistory;
       if (Array.isArray(p.discounts)) AppState.discounts = p.discounts;
       if (p.settings) AppState.settings = { ...DEFAULT_SETTINGS, ...p.settings };
+      if (Array.isArray(p.monthlyArchives)) AppState.monthlyArchives = p.monthlyArchives;
     }
   } catch {}
 }
@@ -285,6 +342,7 @@ function applyPosState(data) {
   if (Array.isArray(data.shiftHistory)) AppState.shiftHistory = data.shiftHistory;
   if (Array.isArray(data.discounts)) AppState.discounts = data.discounts;
   if (data.settings) AppState.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+  if (Array.isArray(data.monthlyArchives)) AppState.monthlyArchives = data.monthlyArchives;
   savePosCache();
 }
 
@@ -468,7 +526,7 @@ const DataService = {
   },
 
   async voidOrder(orderId) {
-    const queued = readQueue().some((i) => i.kind === 'commit_order' || i.kind === 'void_order');
+    const queued = readQueue().some((i) => i.kind === 'commit_order' || i.kind === 'void_order' || i.kind === 'bulk_delete_orders');
     if (!navigator.onLine || queued) {
       const local = applyVoidLocally(orderId);
       enqueueSync('void_order', { id: orderId });
@@ -486,6 +544,51 @@ const DataService = {
         AppState.isOnline = false;
         enqueueSync('void_order', { id: orderId });
         return { order: local, offline: true };
+      }
+      throw err;
+    }
+  },
+
+  async bulkDeleteOrders(ids, restoreStock) {
+    const cleanIds = [...new Set((ids || []).map((x) => String(x)).filter(Boolean))];
+    if (!cleanIds.length) return { deletedCount: 0, offline: false };
+
+    const applyBulkLocally = () => {
+      const idSet = new Set(cleanIds);
+      const toDel = AppState.orders.filter((o) => o && idSet.has(String(o.id)));
+      if (restoreStock) {
+        toDel.forEach((ord) => {
+          if (ord.estado_pago !== 'Anulado' && ord.stockDeducted !== false) {
+            adjustStockForOrderItems(ord.items, +1);
+          }
+        });
+      }
+      AppState.orders = AppState.orders.filter((o) => !o || !idSet.has(String(o.id)));
+      saveStoreCache();
+      return toDel.length;
+    };
+
+    const queued = readQueue().some((i) => i.kind === 'commit_order' || i.kind === 'void_order' || i.kind === 'bulk_delete_orders');
+    if (!navigator.onLine || queued) {
+      const deletedCount = applyBulkLocally();
+      enqueueSync('bulk_delete_orders', { ids: cleanIds, restoreStock: Boolean(restoreStock) });
+      return { deletedCount, offline: true };
+    }
+    try {
+      const data = await postPos({ action: 'bulk_delete_orders', ids: cleanIds, restoreStock: Boolean(restoreStock) });
+      if (Array.isArray(data.products)) AppState.products = data.products;
+      if (Array.isArray(data.orders)) AppState.orders = data.orders;
+      applyPosState(data);
+      saveStoreCache();
+      AppState.isOnline = true;
+      updateConnectionBadge();
+      return { deletedCount: data.deletedCount || cleanIds.length, offline: false };
+    } catch (err) {
+      if (isNetworkError(err) || (err.status && err.status >= 500)) {
+        const deletedCount = applyBulkLocally();
+        AppState.isOnline = false;
+        enqueueSync('bulk_delete_orders', { ids: cleanIds, restoreStock: Boolean(restoreStock) });
+        return { deletedCount, offline: true };
       }
       throw err;
     }
@@ -547,6 +650,8 @@ const DataService = {
             await postPos({ action: 'commit_order', order: item.payload });
           } else if (item.kind === 'void_order') {
             await postPos({ action: 'void_order', id: item.payload.id });
+          } else if (item.kind === 'bulk_delete_orders') {
+            await postPos({ action: 'bulk_delete_orders', ids: item.payload.ids, restoreStock: item.payload.restoreStock });
           } else if (item.kind === 'pos_action') {
             applyPosState(await postPos(item.payload));
           }
@@ -1856,25 +1961,103 @@ function loadPendingOrderIntoCart(order) {
 }
 
 // =========================================================================
-// 12. VISTA RECIBOS / HISTORIAL (VER, REIMPRIMIR, EDITAR, ANULAR)
+// 12. VISTA RECIBOS / HISTORIAL (MESES, BORRADO MASIVO, REIMPRIMIR, ANULAR)
 // =========================================================================
-function renderReceiptsTable() {
-  const tbody = document.getElementById('receipts-table-body');
-  if (!tbody) return;
-  const q = (document.getElementById('receipts-search-input')?.value || '').trim().toLowerCase();
+function getAvailableMonthKeys() {
+  const set = new Set([getCurrentMonthKey()]);
+  AppState.orders.forEach((o) => {
+    const mk = getOrderMonthKey(o);
+    if (mk) set.add(mk);
+  });
+  (AppState.monthlyArchives || []).forEach((a) => {
+    if (a?.monthKey) set.add(a.monthKey);
+  });
+  return Array.from(set).sort().reverse();
+}
 
-  const filtered = AppState.orders.filter((o) => {
+function populateMonthSelectors() {
+  const months = getAvailableMonthKeys();
+
+  const recSel = document.getElementById('receipts-month-select');
+  if (recSel) {
+    const prev = AppState.receiptsMonthFilter || 'all';
+    recSel.innerHTML = `<option value="all">📅 Todos los meses</option>` +
+      months.map((mk) => `<option value="${esc(mk)}">📅 ${esc(formatMonthLabel(mk))}</option>`).join('');
+    recSel.value = months.includes(prev) ? prev : 'all';
+    AppState.receiptsMonthFilter = recSel.value;
+  }
+
+  const anaSel = document.getElementById('analytics-month-select');
+  if (anaSel) {
+    const prev = AppState.analyticsMonthFilter || 'all';
+    anaSel.innerHTML = `<option value="all">📅 Todos los meses (Total)</option>` +
+      months.map((mk) => `<option value="${esc(mk)}">📅 ${esc(formatMonthLabel(mk))}</option>`).join('');
+    anaSel.value = months.includes(prev) ? prev : 'all';
+    AppState.analyticsMonthFilter = anaSel.value;
+  }
+}
+
+function getFilteredReceipts() {
+  const q = (document.getElementById('receipts-search-input')?.value || '').trim().toLowerCase();
+  const monthFilter = AppState.receiptsMonthFilter || 'all';
+
+  return AppState.orders.filter((o) => {
     const status = o.estado_pago || 'Pagado';
     if (AppState.receiptsFilter !== 'all' && status !== AppState.receiptsFilter) return false;
+    if (monthFilter !== 'all' && getOrderMonthKey(o) !== monthFilter) return false;
     if (q) {
       const hay = `${o.folio || ''} ${o.cliente || ''} ${o.metodo || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
+}
+
+function updateBulkSelectionUI(filteredOrders) {
+  const validIds = new Set(AppState.orders.map((o) => String(o.id)));
+  AppState.selectedBulkIds = AppState.selectedBulkIds.filter((id) => validIds.has(String(id)));
+  const selectedSet = new Set(AppState.selectedBulkIds);
+
+  const count = selectedSet.size;
+  const sumTotal = AppState.orders
+    .filter((o) => selectedSet.has(String(o.id)))
+    .reduce((s, o) => s + (Number(o.total) || 0), 0);
+
+  const summaryBadge = document.getElementById('bulk-selected-summary');
+  const clearBtn = document.getElementById('btn-bulk-clear-selection');
+  const delBtn = document.getElementById('btn-open-bulk-delete');
+  const chkHeader = document.getElementById('receipts-select-all');
+  const chkTop = document.getElementById('receipts-select-all-top');
+
+  if (summaryBadge) {
+    summaryBadge.textContent = count > 0
+      ? `${count} seleccionada(s) · ${money(sumTotal)}`
+      : '0 seleccionadas';
+    summaryBadge.className = `badge ${count > 0 ? 'badge-danger' : 'badge-neutral'}`;
+  }
+  if (clearBtn) clearBtn.style.display = count > 0 ? 'inline-flex' : 'none';
+  if (delBtn) {
+    delBtn.disabled = count === 0;
+    delBtn.textContent = `🗑️ Borrar Ventas Seleccionadas (${count})`;
+  }
+
+  const allVisibleSelected = filteredOrders.length > 0 &&
+    filteredOrders.every((o) => selectedSet.has(String(o.id)));
+  if (chkHeader) chkHeader.checked = allVisibleSelected;
+  if (chkTop) chkTop.checked = allVisibleSelected;
+}
+
+function renderReceiptsTable() {
+  populateMonthSelectors();
+  const tbody = document.getElementById('receipts-table-body');
+  if (!tbody) return;
+
+  const filtered = getFilteredReceipts();
+  updateBulkSelectionUI(filtered);
+  const selectedSet = new Set(AppState.selectedBulkIds);
 
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:32px; color:var(--text-muted);">No hay recibos en esta vista.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:32px; color:var(--text-muted);">No hay recibos en este filtro / mes.</td></tr>`;
     return;
   }
 
@@ -1882,8 +2065,12 @@ function renderReceiptsTable() {
     const st = o.estado_pago || 'Pagado';
     const badgeCls = st === 'Pagado' ? 'badge-success' : (st === 'Pendiente' ? 'badge-warning' : 'badge-danger');
     const selected = AppState.selectedReceiptId === o.id ? 'selected' : '';
+    const isChecked = selectedSet.has(String(o.id)) ? 'checked' : '';
     return `
       <tr class="${selected}" data-order-id="${esc(o.id)}" style="cursor:pointer;">
+        <td style="text-align:center;" data-stop-row="1">
+          <input type="checkbox" class="receipt-row-chk" data-chk-id="${esc(o.id)}" ${isChecked} style="width:17px; height:17px; cursor:pointer;">
+        </td>
         <td><strong>${esc(o.folio)}</strong></td>
         <td>${esc(o.cliente)}</td>
         <td><span class="badge badge-neutral">${esc(o.tipo_operacion || 'Directa')}</span></td>
@@ -1894,12 +2081,122 @@ function renderReceiptsTable() {
   }).join('');
 
   tbody.querySelectorAll('tr[data-order-id]').forEach((tr) => {
-    tr.addEventListener('click', () => {
+    tr.addEventListener('click', (e) => {
+      if (e.target.closest('[data-stop-row="1"]')) return;
       AppState.selectedReceiptId = tr.getAttribute('data-order-id');
       renderReceiptsTable();
       renderReceiptDetail();
     });
   });
+
+  tbody.querySelectorAll('.receipt-row-chk').forEach((chk) => {
+    chk.addEventListener('change', (e) => {
+      e.stopPropagation();
+      const id = String(chk.getAttribute('data-chk-id'));
+      const set = new Set(AppState.selectedBulkIds);
+      if (chk.checked) set.add(id);
+      else set.delete(id);
+      AppState.selectedBulkIds = Array.from(set);
+      updateBulkSelectionUI(filtered);
+    });
+  });
+}
+
+function toggleSelectAllVisibleReceipts(checked) {
+  const filtered = getFilteredReceipts();
+  const set = new Set(AppState.selectedBulkIds);
+  filtered.forEach((o) => {
+    if (checked) set.add(String(o.id));
+    else set.delete(String(o.id));
+  });
+  AppState.selectedBulkIds = Array.from(set);
+  renderReceiptsTable();
+}
+
+function openBulkDeleteModal(ids) {
+  const cleanIds = [...new Set((ids || []).map((x) => String(x)).filter(Boolean))];
+  if (!cleanIds.length) {
+    showToast('Selecciona al menos una venta para borrar');
+    return;
+  }
+  AppState.pendingBulkDeleteIds = cleanIds;
+  const idSet = new Set(cleanIds);
+  const sum = AppState.orders
+    .filter((o) => idSet.has(String(o.id)))
+    .reduce((s, o) => s + (Number(o.total) || 0), 0);
+
+  const msg = document.getElementById('bulk-delete-msg');
+  if (msg) {
+    msg.textContent = cleanIds.length === 1
+      ? `Vas a eliminar permanentemente 1 venta (${money(sum)}).`
+      : `Vas a eliminar permanentemente ${cleanIds.length} ventas seleccionadas (Total: ${money(sum)}).`;
+  }
+  const keepRadio = document.querySelector('input[name="bulk-stock-mode"][value="keep"]');
+  if (keepRadio) keepRadio.checked = true;
+  openModal('modal-bulk-delete');
+}
+
+async function confirmBulkDeleteOrders() {
+  const ids = AppState.pendingBulkDeleteIds || [];
+  if (!ids.length) return;
+  const mode = document.querySelector('input[name="bulk-stock-mode"]:checked')?.value || 'keep';
+  const restoreStock = mode === 'restore';
+
+  const btn = document.getElementById('btn-confirm-bulk-delete');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await DataService.bulkDeleteOrders(ids, restoreStock);
+    const delSet = new Set(ids);
+    AppState.selectedBulkIds = AppState.selectedBulkIds.filter((id) => !delSet.has(String(id)));
+    if (AppState.selectedReceiptId && delSet.has(String(AppState.selectedReceiptId))) {
+      AppState.selectedReceiptId = null;
+    }
+    AppState.pendingBulkDeleteIds = [];
+    closeModal('modal-bulk-delete');
+    renderReceiptsTable();
+    renderReceiptDetail();
+    renderPosGrid();
+    updateTopbarUserAndShift();
+    showToast(`🗑️ ${res.deletedCount} venta(s) eliminada(s)${restoreStock ? ' y stock devuelto' : ''}`);
+  } catch (err) {
+    alert('Error al eliminar ventas: ' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function saveMonthHistoryToCloud(monthKeyInput) {
+  let targetMonths = [];
+  if (!monthKeyInput || monthKeyInput === 'all') {
+    // Guardar todos los meses que tengan ventas activas
+    const set = new Set();
+    AppState.orders.forEach((o) => set.add(getOrderMonthKey(o)));
+    targetMonths = Array.from(set).filter(Boolean);
+    if (!targetMonths.length) targetMonths = [getCurrentMonthKey()];
+  } else {
+    targetMonths = [monthKeyInput];
+  }
+
+  try {
+    for (const mk of targetMonths) {
+      const monthOrders = AppState.orders.filter((o) => getOrderMonthKey(o) === mk);
+      await DataService.posAction({
+        action: 'save_monthly_archive',
+        monthKey: mk,
+        monthLabel: formatMonthLabel(mk),
+        orders: monthOrders,
+      });
+    }
+    populateMonthSelectors();
+    if (AppState.currentView === 'analytics-view') renderAnalytics();
+    if (targetMonths.length === 1) {
+      showToast(`💾 Historial de ${formatMonthLabel(targetMonths[0])} guardado en la nube`);
+    } else {
+      showToast(`💾 ${targetMonths.length} meses guardados en la nube`);
+    }
+  } catch (err) {
+    alert('No se pudo guardar el historial mensual: ' + err.message);
+  }
 }
 
 function renderReceiptDetail() {
@@ -2756,28 +3053,144 @@ function renderStockProfitAnalytics() {
   });
 }
 
+function computeMonthlySummaryList() {
+  const months = getAvailableMonthKeys();
+  const archiveMap = new Map((AppState.monthlyArchives || []).map((a) => [a.monthKey, a]));
+
+  return months.map((mk) => {
+    const liveValid = AppState.orders.filter((o) => o.estado_pago !== 'Anulado' && getOrderMonthKey(o) === mk);
+    const liveGross = liveValid.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const liveCost = liveValid.reduce((s, o) => s + (o.items || []).reduce((is, it) => is + (Number(it.costo) || 0) * (Number(it.qty) || 0), 0), 0);
+    const liveCount = liveValid.length;
+
+    const arch = archiveMap.get(mk);
+    // Si hay un cierre guardado en nube con más ventas (ej. porque se borraron recibos antiguos del listado activo), mostrar el respaldo guardado
+    const useArchive = arch && arch.ordersCount > liveCount;
+
+    const count = useArchive ? arch.ordersCount : liveCount;
+    const gross = useArchive ? arch.grossSales : liveGross;
+    const cost = useArchive ? arch.totalCost : liveCost;
+    const profit = useArchive ? arch.netProfit : (liveGross - liveCost);
+
+    return {
+      monthKey: mk,
+      monthLabel: formatMonthLabel(mk),
+      isArchived: Boolean(arch),
+      savedAt: arch?.savedAt || null,
+      count,
+      gross,
+      cost,
+      profit,
+      liveValid,
+      archive: arch || null,
+    };
+  });
+}
+
 function renderAnalytics() {
+  populateMonthSelectors();
   renderStockProfitAnalytics();
 
-  const validOrders = AppState.orders.filter((o) => o.estado_pago !== 'Anulado');
-  const count = validOrders.length;
-  const gross = validOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const monthlyList = computeMonthlySummaryList();
+  const selectedMonth = AppState.analyticsMonthFilter || 'all';
+
+  // Renderizar tabla resumen mes a mes
+  const mTbody = document.getElementById('monthly-sales-table-body');
+  if (mTbody) {
+    if (!monthlyList.length) {
+      mTbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:20px; color:var(--text-muted);">Aún no hay meses con ventas.</td></tr>`;
+    } else {
+      mTbody.innerHTML = monthlyList.map((m) => {
+        const isSel = selectedMonth === m.monthKey;
+        return `
+          <tr class="${isSel ? 'selected' : ''}">
+            <td><strong>${esc(m.monthLabel)}</strong></td>
+            <td>
+              ${m.isArchived
+                ? `<span class="badge badge-success" title="Guardado en Neon">☁️ Guardado</span>`
+                : `<span class="badge badge-neutral">Sin guardar</span>`}
+            </td>
+            <td><strong>${m.count}</strong></td>
+            <td><strong>${money(m.gross)}</strong></td>
+            <td><strong style="color:var(--success);">${money(m.profit)}</strong></td>
+            <td>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm btn-view-month" data-mk="${esc(m.monthKey)}">👁️ Ver</button>
+                <button type="button" class="btn btn-primary btn-sm btn-save-month" data-mk="${esc(m.monthKey)}">💾 Guardar</button>
+                <button type="button" class="btn btn-success btn-sm btn-excel-month" data-mk="${esc(m.monthKey)}">📊 Excel</button>
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+
+      mTbody.querySelectorAll('.btn-view-month').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          AppState.analyticsMonthFilter = btn.getAttribute('data-mk');
+          const sel = document.getElementById('analytics-month-select');
+          if (sel) sel.value = AppState.analyticsMonthFilter;
+          renderAnalytics();
+        });
+      });
+
+      mTbody.querySelectorAll('.btn-save-month').forEach((btn) => {
+        btn.addEventListener('click', () => saveMonthHistoryToCloud(btn.getAttribute('data-mk')));
+      });
+
+      mTbody.querySelectorAll('.btn-excel-month').forEach((btn) => {
+        btn.addEventListener('click', () => exportMonthOrdersCsv(btn.getAttribute('data-mk')));
+      });
+    }
+  }
+
+  // Calcular KPIs del mes seleccionado (o acumulado total)
+  let count = 0;
+  let gross = 0;
+  let profit = 0;
+  let ordersForCharts = [];
+  let archivePaymentBreakdown = null;
+
+  const lblSales = document.getElementById('lbl-kpi-sales');
+  if (selectedMonth === 'all') {
+    if (lblSales) lblSales.textContent = 'Ventas Totales (Acumulado)';
+    monthlyList.forEach((m) => {
+      count += m.count;
+      gross += m.gross;
+      profit += m.profit;
+    });
+    ordersForCharts = AppState.orders.filter((o) => o.estado_pago !== 'Anulado');
+  } else {
+    if (lblSales) lblSales.textContent = `Ventas de ${formatMonthLabel(selectedMonth)}`;
+    const mEntry = monthlyList.find((m) => m.monthKey === selectedMonth);
+    if (mEntry) {
+      count = mEntry.count;
+      gross = mEntry.gross;
+      profit = mEntry.profit;
+      ordersForCharts = mEntry.liveValid;
+      if (!ordersForCharts.length && mEntry.archive?.paymentBreakdown) {
+        archivePaymentBreakdown = mEntry.archive.paymentBreakdown;
+      }
+    }
+  }
+
   const avg = count > 0 ? gross / count : 0;
-  const cost = validOrders.reduce((s, o) => {
-    return s + (o.items || []).reduce((is, it) => is + (Number(it.costo) || 0) * (Number(it.qty) || 0), 0);
-  }, 0);
 
   document.getElementById('kpi-gross-sales').textContent = money(gross);
   document.getElementById('kpi-ticket-count').textContent = count;
   document.getElementById('kpi-average-ticket').textContent = money(avg);
-  document.getElementById('kpi-profit-margin').textContent = money(gross - cost);
+  document.getElementById('kpi-profit-margin').textContent = money(profit);
 
   const methods = { Efectivo: 0, 'Yape / Plin': 0, Transferencia: 0, Tarjeta: 0 };
-  validOrders.forEach((o) => {
-    const m = String(o.metodo || 'Efectivo');
-    if (m.toLowerCase().includes('yape') || m.toLowerCase().includes('plin')) methods['Yape / Plin'] += Number(o.total) || 0;
-    else if (methods[m] !== undefined) methods[m] += Number(o.total) || 0;
-  });
+  if (archivePaymentBreakdown) {
+    Object.keys(methods).forEach((k) => {
+      methods[k] = Number(archivePaymentBreakdown[k]) || 0;
+    });
+  } else {
+    ordersForCharts.forEach((o) => {
+      const m = String(o.metodo || 'Efectivo');
+      if (m.toLowerCase().includes('yape') || m.toLowerCase().includes('plin')) methods['Yape / Plin'] += Number(o.total) || 0;
+      else if (methods[m] !== undefined) methods[m] += Number(o.total) || 0;
+    });
+  }
 
   const maxM = Math.max(...Object.values(methods), 1);
   document.getElementById('payment-methods-analytics').innerHTML = Object.entries(methods).map(([k, v]) => `
@@ -2787,7 +3200,7 @@ function renderAnalytics() {
     </div>`).join('');
 
   const topMap = {};
-  validOrders.forEach((o) => {
+  ordersForCharts.forEach((o) => {
     (o.items || []).forEach((it) => {
       const key = `${it.nombre}__${it.presentacion}`;
       if (!topMap[key]) topMap[key] = { nombre: it.nombre, pres: it.presentacion, qty: 0, total: 0 };
@@ -2803,7 +3216,7 @@ function renderAnalytics() {
         <div><strong>${esc(t.nombre)}</strong><div style="font-size:11.5px; color:var(--text-secondary);">${esc(getPresentationLabel(t.pres))}</div></div>
         <div style="text-align:right;"><span class="badge badge-info">${t.qty} uds</span><div style="font-weight:800; font-size:12.5px; margin-top:2px;">${money(t.total)}</div></div>
       </div>`).join('')
-    : `<div style="color:var(--text-muted); padding:16px; text-align:center;">Aún no hay ventas registradas.</div>`;
+    : `<div style="color:var(--text-muted); padding:16px; text-align:center;">Sin detalle de artículos activos en este periodo.</div>`;
 }
 
 // =========================================================================
@@ -2826,12 +3239,61 @@ function renderSettingsForm() {
 // =========================================================================
 // 18. EXPORTACIONES EXCEL (CSV) E IMPORTACIÓN OFFLINE LEGACY
 // =========================================================================
-function exportAllOrdersCsv() {
-  if (!AppState.orders.length) { showToast('No hay pedidos para exportar'); return; }
-  let csv = 'Folio;Fecha;Cliente;Telefono;Operacion;Metodo;Estado;Producto;Presentacion;Cantidad;Precio;Subtotal;Total Venta\r\n';
-  AppState.orders.forEach((o) => {
+async function exportMonthOrdersCsv(monthKey) {
+  if (!monthKey || monthKey === 'all') {
+    exportAllOrdersCsv();
+    return;
+  }
+
+  let list = AppState.orders.filter((o) => getOrderMonthKey(o) === monthKey);
+
+  // Si hay archivo guardado en la nube para este mes, combinarlo para incluir pedidos que ya hayan sido borrados del listado activo
+  const hasArch = (AppState.monthlyArchives || []).some((a) => a.monthKey === monthKey);
+  if (hasArch && navigator.onLine) {
+    try {
+      const res = await postPos({ action: 'get_monthly_archive', monthKey });
+      if (Array.isArray(res?.archive?.orders)) {
+        const map = new Map();
+        res.archive.orders.forEach((o) => { if (o?.id) map.set(String(o.id), o); });
+        list.forEach((o) => { if (o?.id) map.set(String(o.id), o); });
+        list = Array.from(map.values());
+      }
+    } catch {}
+  }
+
+  if (!list.length) {
+    showToast(`No hay ventas registradas en ${formatMonthLabel(monthKey)}`);
+    return;
+  }
+
+  const valid = list.filter((o) => o.estado_pago !== 'Anulado');
+  const totalMes = valid.reduce((s, o) => s + (Number(o.total) || 0), 0);
+
+  let csv = `HISTORIAL DE VENTAS — ${formatMonthLabel(monthKey).toUpperCase()}\r\n`;
+  csv += `Tickets Validos:;${valid.length};Total Vendido:;S/ ${totalMes.toFixed(2)}\r\n\r\n`;
+  csv += 'Folio;Fecha;Cliente;Telefono;Operacion;Metodo;Estado;Producto;Presentacion;Cantidad;Precio;Subtotal;Total Venta\r\n';
+  list.forEach((o) => {
     (o.items || []).forEach((it) => {
       csv += `${o.folio};${o.fecha};${o.cliente};${o.telefono || '-'};${o.tipo_operacion || 'Directa'};${o.metodo};${o.estado_pago || 'Pagado'};${it.nombre};${getPresentationLabel(it.presentacion)};${it.qty};${it.precio};${it.subtotal};${o.total}\r\n`;
+    });
+  });
+
+  const safeLabel = formatMonthLabel(monthKey).replace(/\s+/g, '_');
+  downloadFile(`Historial_Ventas_${safeLabel}.csv`, csv);
+}
+
+function exportAllOrdersCsv() {
+  const monthFilter = AppState.currentView === 'receipts-view' ? (AppState.receiptsMonthFilter || 'all') : 'all';
+  if (monthFilter !== 'all') {
+    exportMonthOrdersCsv(monthFilter);
+    return;
+  }
+  if (!AppState.orders.length) { showToast('No hay pedidos para exportar'); return; }
+  let csv = 'Mes;Folio;Fecha;Cliente;Telefono;Operacion;Metodo;Estado;Producto;Presentacion;Cantidad;Precio;Subtotal;Total Venta\r\n';
+  AppState.orders.forEach((o) => {
+    const mLabel = formatMonthLabel(getOrderMonthKey(o));
+    (o.items || []).forEach((it) => {
+      csv += `${mLabel};${o.folio};${o.fecha};${o.cliente};${o.telefono || '-'};${o.tipo_operacion || 'Directa'};${o.metodo};${o.estado_pago || 'Pagado'};${it.nombre};${getPresentationLabel(it.presentacion)};${it.qty};${it.precio};${it.subtotal};${o.total}\r\n`;
     });
   });
   downloadFile(`Historial_Ventas_DaLogistics_${new Date().toISOString().slice(0, 10)}.csv`, csv);
@@ -2885,7 +3347,12 @@ function exportAnalyticsCsv() {
   });
 
   let csv = `ANALITICAS DA LOGISTICS (${new Date().toLocaleString('es-PE')})\r\n\r\n`;
-  csv += `=== GANANCIA PROYECTADA CON STOCK ACTUAL (Modo: ${mode.toUpperCase()}) ===\r\n`;
+  csv += `=== RESUMEN DE VENTAS POR MES ===\r\n`;
+  csv += `Mes;Estado Respaldo;Tickets;Total Vendido (S/);Ganancia Neta (S/)\r\n`;
+  computeMonthlySummaryList().forEach((m) => {
+    csv += `${m.monthLabel};${m.isArchived ? 'Guardado en Nube' : 'Activo'};${m.count};${m.gross.toFixed(2)};${m.profit.toFixed(2)}\r\n`;
+  });
+  csv += `\r\n=== GANANCIA PROYECTADA CON STOCK ACTUAL (Modo: ${mode.toUpperCase()}) ===\r\n`;
   csv += `Capital Invertido (Costo Stock):;S/ ${totStockCost.toFixed(2)}\r\n`;
   csv += `Venta Total Estimada:;S/ ${totStockRev.toFixed(2)}\r\n`;
   csv += `Ganancia Neta con tu Stock:;S/ ${totStockProf.toFixed(2)}\r\n\r\n`;
@@ -3218,6 +3685,28 @@ function bindEvents() {
     });
   });
   document.getElementById('receipts-search-input')?.addEventListener('input', renderReceiptsTable);
+  document.getElementById('receipts-month-select')?.addEventListener('change', (e) => {
+    AppState.receiptsMonthFilter = e.target.value;
+    renderReceiptsTable();
+  });
+  document.getElementById('btn-save-month-from-receipts')?.addEventListener('click', () => {
+    saveMonthHistoryToCloud(AppState.receiptsMonthFilter || 'all');
+  });
+  document.getElementById('receipts-select-all')?.addEventListener('change', (e) => {
+    toggleSelectAllVisibleReceipts(e.target.checked);
+  });
+  document.getElementById('receipts-select-all-top')?.addEventListener('change', (e) => {
+    toggleSelectAllVisibleReceipts(e.target.checked);
+  });
+  document.getElementById('btn-bulk-clear-selection')?.addEventListener('click', () => {
+    AppState.selectedBulkIds = [];
+    renderReceiptsTable();
+  });
+  document.getElementById('btn-open-bulk-delete')?.addEventListener('click', () => {
+    openBulkDeleteModal(AppState.selectedBulkIds);
+  });
+  document.getElementById('btn-confirm-bulk-delete')?.addEventListener('click', confirmBulkDeleteOrders);
+
   document.getElementById('btn-sync-offline-file')?.addEventListener('click', () => document.getElementById('offline-upload-input').click());
   document.getElementById('offline-upload-input')?.addEventListener('change', (e) => {
     handleOfflineUploadFile(e.target.files[0]);
@@ -3246,6 +3735,9 @@ function bindEvents() {
     if (o) exportSingleOrderCsv(o);
   });
   document.getElementById('btn-rd-void')?.addEventListener('click', voidSelectedReceipt);
+  document.getElementById('btn-rd-delete-single')?.addEventListener('click', () => {
+    if (AppState.selectedReceiptId) openBulkDeleteModal([AppState.selectedReceiptId]);
+  });
 
   // Modal Editar Pedido
   document.getElementById('btn-add-edit-item')?.addEventListener('click', () => {
@@ -3558,8 +4050,18 @@ function bindEvents() {
 
   document.getElementById('btn-save-client-prices')?.addEventListener('click', saveClientPrices);
 
-  // Analíticas export y selector de modo de ganancia de stock
+  // Analíticas export, selector de mes y selector de modo de ganancia de stock
   document.getElementById('btn-export-analytics-excel')?.addEventListener('click', exportAnalyticsCsv);
+  document.getElementById('analytics-month-select')?.addEventListener('change', (e) => {
+    AppState.analyticsMonthFilter = e.target.value;
+    renderAnalytics();
+  });
+  document.getElementById('btn-save-monthly-archive')?.addEventListener('click', () => {
+    saveMonthHistoryToCloud(AppState.analyticsMonthFilter || 'all');
+  });
+  document.getElementById('btn-export-month-analytics')?.addEventListener('click', () => {
+    exportMonthOrdersCsv(AppState.analyticsMonthFilter || 'all');
+  });
   document.querySelectorAll('#stock-profit-mode-tabs .subtab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#stock-profit-mode-tabs .subtab-btn').forEach((b) => b.classList.remove('active'));

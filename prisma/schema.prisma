@@ -141,3 +141,18 @@ model PosSetting {
 
   @@map("pos_settings")
 }
+
+model PosMonthlyArchive {
+  monthKey         String   @id @map("month_key") // YYYY-MM
+  monthLabel       String   @map("month_label")
+  ordersCount      Int      @default(0) @map("orders_count")
+  grossSales       Float    @default(0) @map("gross_sales")
+  totalCost        Float    @default(0) @map("total_cost")
+  netProfit        Float    @default(0) @map("net_profit")
+  paymentBreakdown Json     @default("{}") @map("payment_breakdown")
+  ordersSnapshot   Json     @default("[]") @map("orders_snapshot")
+  savedBy          String   @default("") @map("saved_by")
+  savedAt          DateTime @default(now()) @map("saved_at")
+
+  @@map("pos_monthly_archives")
+}

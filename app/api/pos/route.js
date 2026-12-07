@@ -47,6 +47,19 @@ const POS_DDL = [
   `INSERT INTO "pos_settings" ("id", "printer_width", "business_name", "business_subtitle", "receipt_footer", "auto_print")
    VALUES (1, '80mm', 'DA LOGISTICS', 'Distribuidora de Cigarros', '¡Gracias por su preferencia!', false)
    ON CONFLICT ("id") DO NOTHING`,
+  `CREATE TABLE IF NOT EXISTS "pos_monthly_archives" (
+    "month_key" TEXT NOT NULL,
+    "month_label" TEXT NOT NULL,
+    "orders_count" INTEGER NOT NULL DEFAULT 0,
+    "gross_sales" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "total_cost" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "net_profit" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "payment_breakdown" JSONB NOT NULL DEFAULT '{}',
+    "orders_snapshot" JSONB NOT NULL DEFAULT '[]',
+    "saved_by" TEXT NOT NULL DEFAULT '',
+    "saved_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "pos_monthly_archives_pkey" PRIMARY KEY ("month_key")
+  )`,
 ];
 
 let posTablesReady = null;
@@ -369,8 +382,129 @@ async function voidOrder(orderId) {
   }, TX_OPTS);
 }
 
+/**
+ * Elimina múltiples pedidos de forma atómica.
+ * Si restoreStock === true, devuelve al inventario las unidades de los pedidos que no estaban anulados.
+ */
+async function bulkDeleteOrders(rawIds, restoreStock) {
+  if (!Array.isArray(rawIds) || !rawIds.length) {
+    throw Object.assign(new Error('No se seleccionaron ventas para eliminar'), { status: 400 });
+  }
+  const idSet = new Set(rawIds.map((x) => String(x || '').trim()).filter(Boolean));
+  if (!idSet.size) {
+    throw Object.assign(new Error('IDs inválidos'), { status: 400 });
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const { products, orders } = await lockStore(tx);
+    const toDelete = [];
+    const remaining = [];
+
+    for (const o of orders) {
+      if (o && idSet.has(String(o.id))) {
+        toDelete.push(o);
+      } else {
+        remaining.push(o);
+      }
+    }
+
+    if (!toDelete.length) {
+      return { deletedCount: 0, products, orders: remaining };
+    }
+
+    if (restoreStock) {
+      const shiftRows = await tx.$queryRaw`
+        SELECT * FROM pos_shifts WHERE status = 'open' ORDER BY opened_at DESC LIMIT 1 FOR UPDATE`;
+      let openShift = shiftRows[0] || null;
+
+      for (const ord of toDelete) {
+        if (ord.estado_pago !== 'Anulado' && ord.stockDeducted !== false) {
+          applyStock(products, ord.items, +1);
+        }
+        const wasPaid = (ord.estado_pago || 'Pagado') === 'Pagado';
+        if (wasPaid && openShift && ord.turno_id && Number(ord.turno_id) === Number(openShift.id)) {
+          await applyToShift(tx, openShift, ord.metodo, num(ord.total), -1);
+          const refreshed = await tx.$queryRaw`SELECT * FROM pos_shifts WHERE id = ${openShift.id}`;
+          openShift = refreshed[0] || openShift;
+        }
+      }
+    }
+
+    await saveStore(tx, products, remaining);
+    return { deletedCount: toDelete.length, products, orders: remaining };
+  }, TX_OPTS);
+}
+
+async function saveMonthlyArchive(body, session) {
+  const monthKey = String(body.monthKey || '').trim();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)) {
+    throw Object.assign(new Error('Mes inválido (formato esperado YYYY-MM)'), { status: 400 });
+  }
+  const monthLabel = String(body.monthLabel || monthKey).trim().slice(0, 60);
+  const incomingOrders = Array.isArray(body.orders) ? body.orders : [];
+
+  // Combinar con cualquier respaldo previo de ese mismo mes (por id de pedido) para no perder ventas ya borradas del listado activo
+  const existingRows = await prisma.$queryRaw`
+    SELECT orders_snapshot FROM pos_monthly_archives WHERE month_key = ${monthKey} LIMIT 1`;
+  const prevOrders = Array.isArray(existingRows[0]?.orders_snapshot) ? existingRows[0].orders_snapshot : [];
+
+  const mergedMap = new Map();
+  for (const o of prevOrders) {
+    if (o && o.id) mergedMap.set(String(o.id), o);
+  }
+  for (const o of incomingOrders) {
+    if (o && o.id) mergedMap.set(String(o.id), o);
+  }
+
+  const allOrders = Array.from(mergedMap.values());
+  const validOrders = allOrders.filter((o) => o.estado_pago !== 'Anulado');
+
+  const ordersCount = validOrders.length;
+  let grossSales = 0;
+  let totalCost = 0;
+  const paymentBreakdown = { Efectivo: 0, 'Yape / Plin': 0, Transferencia: 0, Tarjeta: 0, Pendiente: 0 };
+
+  for (const o of validOrders) {
+    const tot = num(o.total);
+    grossSales += tot;
+    for (const it of o.items || []) {
+      totalCost += num(it.costo) * num(it.qty);
+    }
+    const m = String(o.metodo || 'Efectivo');
+    const mLow = m.toLowerCase();
+    if (mLow.includes('yape') || mLow.includes('plin')) paymentBreakdown['Yape / Plin'] += tot;
+    else if (mLow.includes('transfer')) paymentBreakdown.Transferencia += tot;
+    else if (mLow.includes('tarj')) paymentBreakdown.Tarjeta += tot;
+    else if (mLow.includes('pend')) paymentBreakdown.Pendiente += tot;
+    else paymentBreakdown.Efectivo += tot;
+  }
+
+  grossSales = Number(grossSales.toFixed(2));
+  totalCost = Number(totalCost.toFixed(2));
+  const netProfit = Number((grossSales - totalCost).toFixed(2));
+
+  await prisma.$executeRaw`
+    INSERT INTO pos_monthly_archives (
+      month_key, month_label, orders_count, gross_sales, total_cost, net_profit,
+      payment_breakdown, orders_snapshot, saved_by, saved_at
+    ) VALUES (
+      ${monthKey}, ${monthLabel}, ${ordersCount}, ${grossSales}, ${totalCost}, ${netProfit},
+      ${JSON.stringify(paymentBreakdown)}::jsonb, ${JSON.stringify(allOrders)}::jsonb, ${session.nombre}, NOW()
+    )
+    ON CONFLICT (month_key) DO UPDATE SET
+      month_label = EXCLUDED.month_label,
+      orders_count = EXCLUDED.orders_count,
+      gross_sales = EXCLUDED.gross_sales,
+      total_cost = EXCLUDED.total_cost,
+      net_profit = EXCLUDED.net_profit,
+      payment_breakdown = EXCLUDED.payment_breakdown,
+      orders_snapshot = EXCLUDED.orders_snapshot,
+      saved_by = EXCLUDED.saved_by,
+      saved_at = NOW()`;
+}
+
 async function loadState(session) {
-  const [openRows, historyRows, discountRows, settingRows] = await Promise.all([
+  const [openRows, historyRows, discountRows, settingRows, archiveRows] = await Promise.all([
     prisma.$queryRaw`
       SELECT * FROM pos_shifts
       WHERE status = 'open'
@@ -389,6 +523,10 @@ async function loadState(session) {
       SELECT * FROM pos_settings
       WHERE id = 1
       LIMIT 1`,
+    prisma.$queryRaw`
+      SELECT month_key, month_label, orders_count, gross_sales, total_cost, net_profit, payment_breakdown, saved_by, saved_at
+      FROM pos_monthly_archives
+      ORDER BY month_key DESC`,
   ]);
 
   return {
@@ -403,6 +541,17 @@ async function loadState(session) {
       activo: Boolean(d.activo),
     })),
     settings: mapSettings(settingRows[0]),
+    monthlyArchives: archiveRows.map((a) => ({
+      monthKey: a.month_key,
+      monthLabel: a.month_label,
+      ordersCount: Number(a.orders_count) || 0,
+      grossSales: Number(a.gross_sales) || 0,
+      totalCost: Number(a.total_cost) || 0,
+      netProfit: Number(a.net_profit) || 0,
+      paymentBreakdown: a.payment_breakdown || {},
+      savedBy: a.saved_by || '',
+      savedAt: a.saved_at,
+    })),
   };
 }
 
@@ -491,6 +640,46 @@ export async function POST(request) {
     if (action === 'void_order') {
       const result = await voidOrder(body.id);
       return NextResponse.json({ success: true, ...result, ...(await loadState(session)) });
+    }
+
+    if (action === 'bulk_delete_orders') {
+      const result = await bulkDeleteOrders(body.ids, Boolean(body.restoreStock));
+      return NextResponse.json({ success: true, ...result, ...(await loadState(session)) });
+    }
+
+    if (action === 'save_monthly_archive') {
+      await saveMonthlyArchive(body, session);
+      return NextResponse.json({ success: true, ...(await loadState(session)) });
+    }
+
+    if (action === 'get_monthly_archive') {
+      const mk = String(body.monthKey || '').trim();
+      const rows = await prisma.$queryRaw`
+        SELECT * FROM pos_monthly_archives WHERE month_key = ${mk} LIMIT 1`;
+      if (!rows.length) {
+        return NextResponse.json({ error: 'Archivo mensual no encontrado' }, { status: 404 });
+      }
+      return NextResponse.json({
+        success: true,
+        archive: {
+          monthKey: rows[0].month_key,
+          monthLabel: rows[0].month_label,
+          ordersCount: Number(rows[0].orders_count) || 0,
+          grossSales: Number(rows[0].gross_sales) || 0,
+          totalCost: Number(rows[0].total_cost) || 0,
+          netProfit: Number(rows[0].net_profit) || 0,
+          paymentBreakdown: rows[0].payment_breakdown || {},
+          orders: Array.isArray(rows[0].orders_snapshot) ? rows[0].orders_snapshot : [],
+          savedBy: rows[0].saved_by || '',
+          savedAt: rows[0].saved_at,
+        },
+      });
+    }
+
+    if (action === 'delete_monthly_archive') {
+      const mk = String(body.monthKey || '').trim();
+      await prisma.$executeRaw`DELETE FROM pos_monthly_archives WHERE month_key = ${mk}`;
+      return NextResponse.json({ success: true, ...(await loadState(session)) });
     }
 
     if (action === 'record_sale') {

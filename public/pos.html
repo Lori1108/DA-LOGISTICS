@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0F2B45">
   <title>DA LOGISTICS — Punto de Venta</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/pos.css?v=20261207b">
+  <link rel="stylesheet" href="/pos.css?v=20261207c">
 </head>
 <body class="print-80mm">
 
@@ -276,18 +276,37 @@
       <div class="view-scroll-body">
         <div class="page-header">
           <div>
-            <h2>Recibos / Historial</h2>
+            <h2>Recibos / Historial de Ventas</h2>
           </div>
           <div class="page-actions">
+            <select id="receipts-month-select" class="form-control" style="width:175px; height:36px; font-weight:700;" title="Filtrar por mes">
+              <option value="all">📅 Todos los meses</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-month-from-receipts" title="Guardar cierre e historial del mes seleccionado en la nube">💾 Guardar Mes</button>
             <div class="subtabs" style="margin-bottom:0;" id="receipts-status-tabs">
               <button type="button" class="subtab-btn active" data-filter="all">Todos</button>
               <button type="button" class="subtab-btn" data-filter="Pagado">Pagados</button>
               <button type="button" class="subtab-btn" data-filter="Pendiente">Guardados</button>
               <button type="button" class="subtab-btn" data-filter="Anulado">Anulados</button>
             </div>
-            <input type="text" id="receipts-search-input" class="form-control" placeholder="Buscar folio o cliente..." style="width:210px; height:36px;">
+            <input type="text" id="receipts-search-input" class="form-control" placeholder="Buscar folio o cliente..." style="width:190px; height:36px;">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-offline-file">☁️ Subir Offline</button>
             <button type="button" class="btn btn-success btn-sm" id="btn-export-all-orders">📊 Exportar Excel</button>
+          </div>
+        </div>
+
+        <!-- Barra de Borrado Masivo -->
+        <div id="bulk-delete-bar" class="card" style="padding:10px 14px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; border:1.5px solid var(--border-strong); background:var(--bg-surface);">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <label style="display:inline-flex; align-items:center; gap:7px; font-weight:700; font-size:13px; cursor:pointer;">
+              <input type="checkbox" id="receipts-select-all-top" style="width:18px; height:18px; cursor:pointer;">
+              <span>Seleccionar todas las ventas visibles</span>
+            </label>
+            <span id="bulk-selected-summary" class="badge badge-neutral">0 seleccionadas</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-clear-selection" style="display:none;">Desmarcar</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-open-bulk-delete" disabled>🗑️ Borrar Ventas Seleccionadas (0)</button>
           </div>
         </div>
 
@@ -297,6 +316,9 @@
               <table class="data-table">
                 <thead>
                   <tr>
+                    <th style="width:36px; text-align:center;">
+                      <input type="checkbox" id="receipts-select-all" style="width:17px; height:17px; cursor:pointer;" title="Seleccionar todas">
+                    </th>
                     <th>Folio</th>
                     <th>Cliente</th>
                     <th>Operación</th>
@@ -349,6 +371,7 @@
                 <button type="button" class="btn btn-warning btn-sm" id="btn-rd-edit">✏️ Editar</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-rd-excel">📊 Excel</button>
                 <button type="button" class="btn btn-danger-outline btn-sm" id="btn-rd-void">🚫 Anular (Devolver Stock)</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-rd-delete-single">🗑️ Borrar Venta</button>
               </div>
             </div>
           </div>
@@ -774,17 +797,74 @@
     <section id="analytics-view" class="view-pane">
       <div class="view-scroll-body">
         <div class="page-header">
-          <h2>Analíticas de Ventas e Inventario</h2>
-          <button type="button" class="btn btn-success btn-sm" id="btn-export-analytics-excel">📊 Exportar Analíticas (Excel)</button>
+          <h2>Analíticas: Ventas por Mes y Ganancia de Stock</h2>
+          <button type="button" class="btn btn-success btn-sm" id="btn-export-analytics-excel">📊 Exportar Reporte Completo (Excel)</button>
         </div>
 
-        <!-- Bloque 1: Ganancia con el Stock Actual -->
+        <!-- APARTADO 1: CUÁNTO VENDÍ AL MES E HISTORIAL MENSUAL GUARDADO -->
+        <div class="card" style="margin-bottom: 20px; border: 1.5px solid rgba(27, 74, 150, 0.3);">
+          <div class="card-title" style="flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <div>
+              <span style="font-size: 17px;">📅 Ventas por Mes e Historial Guardado</span>
+              <div style="font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-top: 2px;">
+                Consulta cuánto vendiste en cada mes y guarda el cierre mensual en la nube para conservarlo siempre.
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <select id="analytics-month-select" class="form-control" style="width:195px; height:36px; font-weight:700;">
+                <option value="all">Todos los meses (Total)</option>
+              </select>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-save-monthly-archive">💾 Guardar Mes en Nube</button>
+              <button type="button" class="btn btn-success btn-sm" id="btn-export-month-analytics">📊 Excel del Mes</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" style="margin-bottom: 16px;">
+            <div class="kpi-box highlight">
+              <span id="lbl-kpi-sales">Ventas del Periodo</span>
+              <strong id="kpi-gross-sales">S/ 0.00</strong>
+            </div>
+            <div class="kpi-box">
+              <span>Tickets Vendidos</span>
+              <strong id="kpi-ticket-count">0</strong>
+            </div>
+            <div class="kpi-box">
+              <span>Ticket Promedio</span>
+              <strong id="kpi-average-ticket">S/ 0.00</strong>
+            </div>
+            <div class="kpi-box green">
+              <span>Ganancia Obtenida</span>
+              <strong id="kpi-profit-margin">S/ 0.00</strong>
+            </div>
+          </div>
+
+          <div style="font-size:12px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; margin-bottom:8px;">
+            Resumen Mensual (Ventas por Mes)
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mes</th>
+                  <th>Respaldo</th>
+                  <th>Tickets</th>
+                  <th>Total Vendido</th>
+                  <th>Ganancia del Mes</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="monthly-sales-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- APARTADO 2: GANANCIA CON EL STOCK ACTUAL -->
         <div class="card" style="margin-bottom: 20px; border: 1.5px solid rgba(76, 175, 80, 0.35);">
           <div class="card-title" style="flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
             <div>
-              <span style="font-size: 17px;">💰 Ganancia Proyectada con tu Stock Actual</span>
+              <span style="font-size: 17px;">💰 Ganancia con el Stock que Tienes Actual</span>
               <div style="font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-top: 2px;">
-                Calcula cuánto dinero tienes invertido, cuánto recaudarás y cuánto ganarás al vender tu inventario actual.
+                Calcula cuánto dinero tienes invertido hoy, cuánto recaudarás y cuánto ganarás con tu stock actual.
               </div>
             </div>
             <div class="subtabs" id="stock-profit-mode-tabs" style="margin-bottom: 0;">
@@ -831,29 +911,7 @@
           </div>
         </div>
 
-        <!-- Bloque 2: Rendimiento de Ventas Realizadas -->
-        <div style="font-size: 13px; font-weight: 800; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px;">
-          Ventas Ya Realizadas
-        </div>
-        <div class="kpi-grid">
-          <div class="kpi-box highlight">
-            <span>Ventas Brutas Cobradas</span>
-            <strong id="kpi-gross-sales">S/ 0.00</strong>
-          </div>
-          <div class="kpi-box">
-            <span>Tickets Emitidos</span>
-            <strong id="kpi-ticket-count">0</strong>
-          </div>
-          <div class="kpi-box">
-            <span>Ticket Promedio</span>
-            <strong id="kpi-average-ticket">S/ 0.00</strong>
-          </div>
-          <div class="kpi-box green">
-            <span>Ganancia Ya Obtenida</span>
-            <strong id="kpi-profit-margin">S/ 0.00</strong>
-          </div>
-        </div>
-
+        <!-- APARTADO 3: DESGLOSE POR MÉTODO Y PRODUCTOS TOP DEL PERIODO -->
         <div class="split-receipts">
           <div class="card">
             <h3 class="card-title">Ventas por Método de Pago</h3>
@@ -1251,6 +1309,43 @@
     </div>
   </div>
 
+  <!-- ===================== MODAL 9: CONFIRMAR BORRADO MASIVO DE VENTAS ===================== -->
+  <div class="modal-backdrop" id="modal-bulk-delete">
+    <div class="modal-box narrow">
+      <div class="modal-head">
+        <h3>🗑️ Borrar Ventas</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-bulk-delete">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="bulk-delete-msg" style="font-size:14px; font-weight:700; margin-bottom:14px;">
+          Vas a eliminar permanentemente 0 venta(s).
+        </p>
+
+        <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:10px;">
+          <label style="display:flex; align-items:flex-start; gap:10px; padding:12px; border-radius:10px; border:1.5px solid var(--border); background:var(--bg-app); cursor:pointer;">
+            <input type="radio" name="bulk-stock-mode" value="keep" checked style="margin-top:3px; width:18px; height:18px;">
+            <div>
+              <strong style="display:block; font-size:13.5px;">No modificar mi stock actual</strong>
+              <span style="font-size:12px; color:var(--text-secondary);">Ideal para limpiar historial antiguo cuando la mercadería sí se vendió.</span>
+            </div>
+          </label>
+
+          <label style="display:flex; align-items:flex-start; gap:10px; padding:12px; border-radius:10px; border:1.5px solid var(--border); background:var(--bg-app); cursor:pointer;">
+            <input type="radio" name="bulk-stock-mode" value="restore" style="margin-top:3px; width:18px; height:18px;">
+            <div>
+              <strong style="display:block; font-size:13.5px;">Devolver el stock al inventario</strong>
+              <span style="font-size:12px; color:var(--text-secondary);">Ideal si estás borrando ventas de prueba o registradas por error.</span>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-bulk-delete">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="btn-confirm-bulk-delete" style="flex:1;">🗑️ Sí, Eliminar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== ÁREA OCULTA PARA IMPRESIÓN TÉRMICA ===================== -->
   <div id="thermal-print-area">
     <div class="thermal-paper" id="thermal-print-paper"></div>
@@ -1262,6 +1357,6 @@
   <!-- Librerías -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/app.js?v=20261207b"></script>
+  <script src="/app.js?v=20261207c"></script>
 </body>
 </html>
