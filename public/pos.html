@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0F2B45">
   <title>DAA LOGISTICS — Punto de Venta</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/pos.css?v=20261207d">
+  <link rel="stylesheet" href="/pos.css?v=20261207e">
 </head>
 <body class="print-80mm">
 
@@ -126,15 +126,17 @@
             <div class="catalog-toolbar-row">
               <select id="pos-category-select" class="cat-select" aria-label="Filtrar por categoría">
                 <option value="all">Todas las categorías</option>
-                <option value="Clásicos / Rojos">Clásicos / Rojos</option>
-                <option value="Mentolados / Cápsula">Mentolados / Cápsula</option>
-                <option value="Suaves / Gold">Suaves / Gold</option>
-                <option value="Accesorios">Accesorios</option>
+                <option value="Clásicos / Rojos">🚬 Cigarros — Clásicos / Rojos</option>
+                <option value="Mentolados / Cápsula">🌿 Cigarros — Mentolados / Cápsula</option>
+                <option value="Suaves / Gold">✨ Cigarros — Suaves / Gold</option>
+                <option value="Chicles / Golosinas">🍬 Chicles / Golosinas</option>
+                <option value="Cuetes / Pirotecnia">🧨 Cuetes / Pirotecnia</option>
+                <option value="Accesorios">📦 Accesorios / Otros</option>
               </select>
 
               <div class="pos-search-box">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                <input type="text" id="pos-search-input" placeholder="Buscar cigarro, marca o código de barras..." autocomplete="off">
+                <input type="text" id="pos-search-input" placeholder="Buscar cigarro, chicle, cuete, marca o código..." autocomplete="off">
                 <button type="button" class="search-clear-btn" id="btn-clear-search" aria-label="Limpiar búsqueda">✕</button>
               </div>
             </div>
@@ -519,7 +521,7 @@
         <div class="page-header">
           <h2>Artículos y Descuentos</h2>
           <div class="subtabs" style="margin-bottom:0;" id="items-subtabs">
-            <button type="button" class="subtab-btn active" data-sub="products">🚬 Cigarros / Catálogo</button>
+            <button type="button" class="subtab-btn active" data-sub="products">📦 Productos / Catálogo</button>
             <button type="button" class="subtab-btn" data-sub="discounts">🏷️ Descuentos</button>
           </div>
         </div>
@@ -528,28 +530,55 @@
         <div id="items-products-panel">
           <div class="split-2col">
             <div class="card">
-              <h3 class="card-title" id="catalog-form-title">Registrar Nuevo Cigarro</h3>
+              <h3 class="card-title" id="catalog-form-title">Registrar Nuevo Producto</h3>
               <form id="catalog-form">
                 <input type="hidden" id="edit-product-id" value="">
 
                 <div class="form-group">
-                  <label for="prod-name">Nombre del Cigarro *</label>
+                  <label>Tipo de Producto *</label>
+                  <div class="subtabs" id="prod-type-tabs" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); width:100%; margin-bottom:0;">
+                    <button type="button" class="subtab-btn active" data-ptype="cigarro">🚬 Cigarros</button>
+                    <button type="button" class="subtab-btn" data-ptype="chicle">🍬 Cajas de Chicle</button>
+                    <button type="button" class="subtab-btn" data-ptype="cuete">🧨 Cajas de Cuete</button>
+                    <button type="button" class="subtab-btn" data-ptype="general">📦 Otro Producto</button>
+                  </div>
+                  <input type="hidden" id="prod-type" value="cigarro">
+                </div>
+
+                <div class="form-group">
+                  <label for="prod-name" id="lbl-prod-name">Nombre del Producto *</label>
                   <input type="text" id="prod-name" class="form-control" required placeholder="Ej. Marlboro Rojo">
                 </div>
 
                 <div class="form-grid-2">
                   <div class="form-group">
-                    <label for="prod-brand">Marca *</label>
-                    <input type="text" id="prod-brand" class="form-control" required placeholder="Ej. Marlboro">
+                    <label for="prod-brand">Marca / Proveedor</label>
+                    <input type="text" id="prod-brand" class="form-control" placeholder="Ej. Marlboro, Trident, General">
                   </div>
                   <div class="form-group">
                     <label for="prod-category">Categoría</label>
                     <select id="prod-category" class="form-control">
-                      <option value="Clásicos / Rojos">Clásicos / Rojos</option>
-                      <option value="Mentolados / Cápsula">Mentolados / Cápsula</option>
-                      <option value="Suaves / Gold">Suaves / Gold</option>
-                      <option value="Accesorios">Accesorios</option>
+                      <option value="Clásicos / Rojos">🚬 Cigarros — Clásicos / Rojos</option>
+                      <option value="Mentolados / Cápsula">🌿 Cigarros — Mentolados / Cápsula</option>
+                      <option value="Suaves / Gold">✨ Cigarros — Suaves / Gold</option>
+                      <option value="Chicles / Golosinas">🍬 Chicles / Golosinas</option>
+                      <option value="Cuetes / Pirotecnia">🧨 Cuetes / Pirotecnia</option>
+                      <option value="Accesorios">📦 Accesorios / Otros</option>
                     </select>
+                  </div>
+                </div>
+
+                <div id="prod-conversion-box" style="display:none; background:var(--brand-light); border:1px solid rgba(27,74,150,0.22); padding:10px; border-radius:10px; margin-bottom:12px;">
+                  <div style="font-size:11.5px; font-weight:800; color:var(--brand); margin-bottom:6px;">⚙️ EQUIVALENCIA DE UNIDADES</div>
+                  <div class="form-grid-2">
+                    <div class="form-group" style="margin-bottom:0;">
+                      <label for="prod-uds-paquete" id="lbl-uds-paquete">Unidades por Caja</label>
+                      <input type="number" id="prod-uds-paquete" class="form-control" min="1" value="12" style="height:36px;">
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                      <label for="prod-paq-cajon" id="lbl-paq-cajon">Cajas por Cajón (0 = sin cajón)</label>
+                      <input type="number" id="prod-paq-cajon" class="form-control" min="0" value="0" style="height:36px;">
+                    </div>
                   </div>
                 </div>
 
@@ -565,26 +594,27 @@
                 </div>
 
                 <div class="form-group">
-                  <label>Color de Cajetilla (si no tiene foto)</label>
+                  <label>Color Identificativo (si no tiene foto)</label>
                   <div class="color-swatches" id="prod-color-swatches">
-                    <button type="button" class="color-swatch-btn active" data-color="#DC2626" style="background:#DC2626;" title="Rojo Clásico"></button>
+                    <button type="button" class="color-swatch-btn active" data-color="#DC2626" style="background:#DC2626;" title="Rojo"></button>
                     <button type="button" class="color-swatch-btn" data-color="#1B4A96" style="background:#1B4A96;" title="Azul"></button>
-                    <button type="button" class="color-swatch-btn" data-color="#16A34A" style="background:#16A34A;" title="Verde Menta"></button>
-                    <button type="button" class="color-swatch-btn" data-color="#D97706" style="background:#D97706;" title="Gold / Dorado"></button>
-                    <button type="button" class="color-swatch-btn" data-color="#7C3AED" style="background:#7C3AED;" title="Mora / Cápsula"></button>
-                    <button type="button" class="color-swatch-btn" data-color="#0EA5E9" style="background:#0EA5E9;" title="Celeste Ice"></button>
-                    <button type="button" class="color-swatch-btn" data-color="#1E293B" style="background:#1E293B;" title="Negro / Intenso"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#16A34A" style="background:#16A34A;" title="Verde"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#D97706" style="background:#D97706;" title="Dorado / Naranja"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#7C3AED" style="background:#7C3AED;" title="Morado"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#0EA5E9" style="background:#0EA5E9;" title="Celeste"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#EC4899" style="background:#EC4899;" title="Rosado / Chicle"></button>
+                    <button type="button" class="color-swatch-btn" data-color="#1E293B" style="background:#1E293B;" title="Negro"></button>
                     <input type="color" id="prod-color-input" value="#DC2626" style="width:34px; height:30px; border:none; background:none; cursor:pointer;">
                   </div>
                 </div>
 
                 <div class="form-group">
                   <label for="prod-desc">Descripción</label>
-                  <textarea id="prod-desc" class="form-control" rows="2" placeholder="Ej. Sabor clásico, cápsula doble menta..."></textarea>
+                  <textarea id="prod-desc" class="form-control" rows="2" placeholder="Ej. Sabor menta, caja x 12 unidades, etc."></textarea>
                 </div>
 
-                <div style="background:var(--bg-app); padding:10px; border-radius:10px; margin-bottom:12px;">
-                  <div style="font-size:11.5px; font-weight:800; color:var(--brand); margin-bottom:8px;">CAJETILLA / PACK (20 cigarrillos)</div>
+                <div id="tier-form-card-1" style="background:var(--bg-app); padding:10px; border-radius:10px; margin-bottom:12px;">
+                  <div id="lbl-tier-box-1" style="font-size:11.5px; font-weight:800; color:var(--brand); margin-bottom:8px;">CAJETILLA / PACK (20 cigarrillos)</div>
                   <div class="form-grid-3">
                     <div class="form-group" style="margin-bottom:0;"><label>Precio S/</label><input type="number" id="price-cajetilla" class="form-control" step="0.01" min="0" value="0.00" required></div>
                     <div class="form-group" style="margin-bottom:0;"><label>Costo S/</label><input type="number" id="cost-cajetilla" class="form-control" step="0.01" min="0" value="0.00" required></div>
@@ -592,8 +622,8 @@
                   </div>
                 </div>
 
-                <div style="background:var(--bg-app); padding:10px; border-radius:10px; margin-bottom:12px;">
-                  <div style="font-size:11.5px; font-weight:800; color:var(--brand); margin-bottom:8px;">CARTÓN / PAQUETE (10 cajetillas · 200 uds)</div>
+                <div id="tier-form-card-2" style="background:var(--bg-app); padding:10px; border-radius:10px; margin-bottom:12px; border:1.5px solid transparent;">
+                  <div id="lbl-tier-box-2" style="font-size:11.5px; font-weight:800; color:var(--brand); margin-bottom:8px;">CARTÓN / PAQUETE (10 cajetillas · 200 uds)</div>
                   <div class="form-grid-3">
                     <div class="form-group" style="margin-bottom:0;"><label>Precio S/</label><input type="number" id="price-paquete" class="form-control" step="0.01" min="0" value="0.00" required></div>
                     <div class="form-group" style="margin-bottom:0;"><label>Costo S/</label><input type="number" id="cost-paquete" class="form-control" step="0.01" min="0" value="0.00" required></div>
@@ -601,8 +631,8 @@
                   </div>
                 </div>
 
-                <div style="background:var(--bg-app); padding:10px; border-radius:10px; margin-bottom:12px;">
-                  <div style="font-size:11.5px; font-weight:800; color:var(--brand); margin-bottom:8px;">CAJA / CAJÓN (50 cartones · 500 cajetillas)</div>
+                <div id="tier-form-card-3" style="background:var(--bg-app); padding:10px; border-radius:10px; margin-bottom:12px;">
+                  <div id="lbl-tier-box-3" style="font-size:11.5px; font-weight:800; color:var(--brand); margin-bottom:8px;">CAJA / CAJÓN (50 cartones · 500 cajetillas)</div>
                   <div class="form-grid-3">
                     <div class="form-group" style="margin-bottom:0;"><label>Precio S/</label><input type="number" id="price-cajon" class="form-control" step="0.01" min="0" value="0.00" required></div>
                     <div class="form-group" style="margin-bottom:0;"><label>Costo S/</label><input type="number" id="cost-cajon" class="form-control" step="0.01" min="0" value="0.00" required></div>
@@ -625,7 +655,7 @@
                 </div>
 
                 <div style="display:flex; gap:8px;">
-                  <button type="submit" class="btn btn-primary" id="btn-submit-product" style="flex:1;">Guardar Cigarro</button>
+                  <button type="submit" class="btn btn-primary" id="btn-submit-product" style="flex:1;">Guardar Producto</button>
                   <button type="button" class="btn btn-secondary" id="btn-clear-catalog-form">Limpiar</button>
                 </div>
               </form>
@@ -647,10 +677,10 @@
                   <thead>
                     <tr>
                       <th>Vista</th>
-                      <th>Cigarro / Categoría</th>
-                      <th>Cajetilla</th>
-                      <th>Cartón</th>
-                      <th>Caja</th>
+                      <th>Producto / Categoría</th>
+                      <th>Unidad / Caj.</th>
+                      <th>Caja / Cartón</th>
+                      <th>Cajón</th>
                       <th>Stock Disponible</th>
                       <th>Acciones</th>
                     </tr>
@@ -1017,20 +1047,20 @@
 
         <div class="tier-buttons-grid" id="tier-buttons-grid">
           <button type="button" class="tier-btn active" data-tier="cajetilla">
-            <span class="tier-btn-label">Cajetilla</span>
-            <span class="tier-btn-units">Pack · 20 uds</span>
+            <span class="tier-btn-label" id="tier-lbl-cajetilla">Cajetilla</span>
+            <span class="tier-btn-units" id="tier-sub-cajetilla">Pack · 20 uds</span>
             <span class="tier-btn-price" id="tier-price-cajetilla">S/ 0.00</span>
             <span class="tier-btn-stock" id="tier-avail-cajetilla">0 disp.</span>
           </button>
           <button type="button" class="tier-btn" data-tier="paquete">
-            <span class="tier-btn-label">Cartón</span>
-            <span class="tier-btn-units">10 caj · 200 uds</span>
+            <span class="tier-btn-label" id="tier-lbl-paquete">Cartón</span>
+            <span class="tier-btn-units" id="tier-sub-paquete">10 caj · 200 uds</span>
             <span class="tier-btn-price" id="tier-price-paquete">S/ 0.00</span>
             <span class="tier-btn-stock" id="tier-avail-paquete">0 disp.</span>
           </button>
           <button type="button" class="tier-btn" data-tier="cajon">
-            <span class="tier-btn-label">Caja</span>
-            <span class="tier-btn-units">50 cart · 10k uds</span>
+            <span class="tier-btn-label" id="tier-lbl-cajon">Caja</span>
+            <span class="tier-btn-units" id="tier-sub-cajon">50 cart · 10k uds</span>
             <span class="tier-btn-price" id="tier-price-cajon">S/ 0.00</span>
             <span class="tier-btn-stock" id="tier-avail-cajon">0 disp.</span>
           </button>
@@ -1360,6 +1390,6 @@
   <!-- Librerías -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/app.js?v=20261207d"></script>
+  <script src="/app.js?v=20261207e"></script>
 </body>
 </html>

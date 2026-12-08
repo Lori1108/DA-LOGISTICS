@@ -157,27 +157,52 @@ function mapSettings(r) {
 }
 
 // -----------------------------------------------------------------------------
-// INVENTARIO EN SERVIDOR (unidad base = cajetilla)
-//   1 Cartón (paquete) = 10 cajetillas (200 cigarrillos)
-//   1 Caja (cajon)     = 500 cajetillas (equivalencia existente del sistema)
+// INVENTARIO EN SERVIDOR (soporta Cigarros, Cajas de Chicle, Cajas de Cuete y Otros)
 // -----------------------------------------------------------------------------
-function multiplier(pres) {
-  if (pres === 'cajon') return 500;
-  if (pres === 'paquete') return 10;
+function productRates(p) {
+  const tipo = p?.tipo_producto || 'cigarro';
+  if (tipo === 'cigarro') {
+    return { packMult: 10, boxMult: 500, useBoxWrap: true };
+  }
+  const udsPorCaja = Math.max(1, parseInt(p?.uds_por_paquete, 10) || 10);
+  const cajasPorCajon = Math.max(0, parseInt(p?.paquetes_por_cajon, 10) || 0);
+  const hasBox = cajasPorCajon > 0 || (Number(p?.precio_cajon) || 0) > 0 || (parseInt(p?.stock_cajon, 10) || 0) > 0;
+  const effCajas = hasBox ? (cajasPorCajon > 0 ? cajasPorCajon : 20) : 0;
+  const useBoxWrap = effCajas > 0;
+  return {
+    packMult: udsPorCaja,
+    boxMult: useBoxWrap ? udsPorCaja * effCajas : udsPorCaja * 1000000,
+    useBoxWrap,
+  };
+}
+
+function multiplier(pres, p) {
+  const r = productRates(p);
+  if (pres === 'cajon') return r.boxMult;
+  if (pres === 'paquete') return r.packMult;
   return 1;
 }
 
 function totalUnits(p) {
+  const r = productRates(p);
   return (parseInt(p.stock_cajetilla, 10) || 0) +
-    (parseInt(p.stock_paquete, 10) || 0) * 10 +
-    (parseInt(p.stock_cajon, 10) || 0) * 500;
+    (parseInt(p.stock_paquete, 10) || 0) * r.packMult +
+    (parseInt(p.stock_cajon, 10) || 0) * r.boxMult;
 }
 
 function setUnits(p, units) {
+  const r = productRates(p);
   const u = Math.max(0, Math.floor(units));
-  p.stock_cajon = Math.floor(u / 500);
-  p.stock_paquete = Math.floor((u % 500) / 10);
-  p.stock_cajetilla = u % 10;
+  if (r.useBoxWrap) {
+    p.stock_cajon = Math.floor(u / r.boxMult);
+    const rem = u % r.boxMult;
+    p.stock_paquete = Math.floor(rem / r.packMult);
+    p.stock_cajetilla = rem % r.packMult;
+  } else {
+    p.stock_cajon = 0;
+    p.stock_paquete = Math.floor(u / r.packMult);
+    p.stock_cajetilla = u % r.packMult;
+  }
 }
 
 /** direction -1 descuenta, +1 devuelve. Devuelve advertencias de stock insuficiente. */
@@ -186,9 +211,9 @@ function applyStock(products, items, direction) {
   for (const it of items || []) {
     const p = products.find((x) => String(x.id) === String(it.id));
     if (!p) continue;
-    const delta = (parseInt(it.qty, 10) || 0) * multiplier(it.presentacion);
+    const delta = (parseInt(it.qty, 10) || 0) * multiplier(it.presentacion, p);
     const next = totalUnits(p) + direction * delta;
-    if (next < 0) warnings.push(`Stock insuficiente de ${p.nombre}: faltaron ${-next} cajetillas (quedó en 0).`);
+    if (next < 0) warnings.push(`Stock insuficiente de ${p.nombre}: faltaron ${-next} unidades (quedó en 0).`);
     setUnits(p, next);
   }
   return warnings;
@@ -220,6 +245,8 @@ function sanitizeOrder(raw) {
       nombre: String(it.nombre || '').slice(0, 120),
       marca: String(it.marca || '').slice(0, 80),
       presentacion: PRES_OK.has(it.presentacion) ? it.presentacion : 'cajetilla',
+      ...(it.presentacion_label ? { presentacion_label: String(it.presentacion_label).slice(0, 40) } : {}),
+      ...(it.tipo_producto ? { tipo_producto: String(it.tipo_producto).slice(0, 20) } : {}),
       qty,
       precio: Number(precio.toFixed(2)),
       costo: Math.max(0, num(it.costo)),
