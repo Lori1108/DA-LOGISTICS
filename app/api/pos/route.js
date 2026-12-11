@@ -464,10 +464,10 @@ async function bulkDeleteOrders(rawIds, restoreStock) {
 
 async function saveMonthlyArchive(body, session) {
   const monthKey = String(body.monthKey || '').trim();
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)) {
-    throw Object.assign(new Error('Mes inválido (formato esperado YYYY-MM)'), { status: 400 });
+  if (!/^(DAY:\d{4}-\d{2}-\d{2}|WEEK:\d{4}-\d{2}-\d{2}|\d{4}-(0[1-9]|1[0-2])|YEAR:\d{4})$/.test(monthKey)) {
+    throw Object.assign(new Error('Periodo inválido'), { status: 400 });
   }
-  const monthLabel = String(body.monthLabel || monthKey).trim().slice(0, 60);
+  const monthLabel = String(body.monthLabel || monthKey).trim().slice(0, 90);
   const incomingOrders = Array.isArray(body.orders) ? body.orders : [];
 
   // Combinar con cualquier respaldo previo de ese mismo mes (por id de pedido) para no perder ventas ya borradas del listado activo

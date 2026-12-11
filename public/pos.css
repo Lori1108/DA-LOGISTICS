@@ -1711,6 +1711,243 @@ textarea.form-control {
 }
 
 /* =========================================================================
+   ANALÍTICAS POR DÍA / SEMANA / MES / AÑO (TARJETAS CON ACCIONES VISIBLES)
+   ========================================================================= */
+.analytics-control-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin-bottom: 16px;
+}
+
+.analytics-granularity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.analytics-granularity-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  background: var(--bg-muted);
+  padding: 5px;
+  border-radius: var(--radius-md);
+  width: 100%;
+  max-width: 540px;
+}
+
+.analytics-granularity-tabs .subtab-btn {
+  width: 100%;
+  text-align: center;
+  padding: 9px 8px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.analytics-action-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.analytics-action-bar .analytics-period-select {
+  flex: 1 1 220px;
+  min-width: 170px;
+  height: 40px;
+  font-weight: 700;
+  background: var(--bg-surface);
+}
+
+.analytics-top-btns {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.analytics-top-btns .btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+}
+
+.analytics-viewing-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-light);
+  border: 1.5px solid rgba(27, 74, 150, 0.28);
+  color: var(--brand-dark);
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 14px;
+}
+
+body.night-theme .analytics-viewing-banner {
+  color: #93C5FD;
+}
+
+.analytics-periods-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.analytics-period-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-surface);
+  transition: var(--transition);
+}
+
+.analytics-period-card:hover {
+  border-color: rgba(27, 74, 150, 0.38);
+  box-shadow: var(--shadow-xs);
+}
+
+.analytics-period-card.selected {
+  border-color: var(--brand);
+  background: linear-gradient(135deg, var(--brand-light) 0%, var(--bg-surface) 100%);
+  box-shadow: 0 2px 10px rgba(27, 74, 150, 0.12);
+}
+
+.period-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 200px;
+  min-width: 170px;
+}
+
+.period-card-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.period-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(84px, 1fr));
+  gap: 8px;
+  flex: 1.2 1 280px;
+}
+
+.period-metric-pill {
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.period-metric-pill span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+}
+
+.period-metric-pill strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.period-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  flex: 0 1 auto;
+}
+
+.period-card-actions .btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.analytics-period-detail-box {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+  border: 1.5px solid rgba(27, 74, 150, 0.25);
+}
+
+.period-ticket-mini-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 290px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+
+.period-ticket-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+@media (max-width: 680px) {
+  .analytics-granularity-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 100%;
+  }
+
+  .period-card-metrics {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .period-card-actions {
+    width: 100%;
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .period-card-actions .btn {
+    width: 100%;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+}
+
+/* =========================================================================
    MODALES TÁCTILES (TIERS, COBRO, EDICIÓN LÍNEA, RECIBO, TARIFAS)
    ========================================================================= */
 .modal-backdrop {

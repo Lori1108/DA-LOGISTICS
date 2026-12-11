@@ -200,29 +200,41 @@ const MONTH_NAMES_ES = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 ];
 
-function getCurrentMonthKey() {
+const MONTH_SHORT_ES = [
+  'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
+  'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
+];
+
+const DAY_NAMES_SHORT_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+function getTodayDateKey() {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Lima',
     year: 'numeric',
     month: '2-digit',
-  }).format(new Date()).slice(0, 7);
+    day: '2-digit',
+  }).format(new Date()).slice(0, 10);
 }
 
-function getOrderMonthKey(order) {
-  if (!order) return getCurrentMonthKey();
+function getCurrentMonthKey() {
+  return getTodayDateKey().slice(0, 7);
+}
+
+function getOrderDateKey(order) {
+  if (!order) return getTodayDateKey();
   const f = String(order.fecha || '').trim();
   const dmy = f.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
   if (dmy) {
-    return `${dmy[3]}-${String(dmy[2]).padStart(2, '0')}`;
+    return `${dmy[3]}-${String(dmy[2]).padStart(2, '0')}-${String(dmy[1]).padStart(2, '0')}`;
   }
   const ymd = f.match(/^(\d{4})[\/\-](\d{2})[\/\-](\d{2})/);
   if (ymd) {
-    return `${ymd[1]}-${ymd[2]}`;
+    return `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
   }
   const idStr = `${order.id || ''} ${order.folio || ''}`;
-  const idMatch = idStr.match(/(20\d{2})(0[1-9]|1[0-2])\d{2}/);
+  const idMatch = idStr.match(/(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])/);
   if (idMatch) {
-    return `${idMatch[1]}-${idMatch[2]}`;
+    return `${idMatch[1]}-${idMatch[2]}-${idMatch[3]}`;
   }
   if (order.createdAtIso) {
     const dt = new Date(order.createdAtIso);
@@ -231,18 +243,134 @@ function getOrderMonthKey(order) {
         timeZone: 'America/Lima',
         year: 'numeric',
         month: '2-digit',
-      }).format(dt).slice(0, 7);
+        day: '2-digit',
+      }).format(dt).slice(0, 10);
     }
   }
-  return getCurrentMonthKey();
+  return getTodayDateKey();
+}
+
+function getOrderMonthKey(order) {
+  return getOrderDateKey(order).slice(0, 7);
+}
+
+function getWeekMondayDateKey(ymdStr) {
+  const parts = String(ymdStr || getTodayDateKey()).split('-').map((n) => parseInt(n, 10));
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return getTodayDateKey();
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  const dow = dt.getUTCDay(); // 0=Dom, 1=Lun..6=Sab
+  const diff = dow === 0 ? -6 : (1 - dow);
+  dt.setUTCDate(dt.getUTCDate() + diff);
+  return dt.toISOString().slice(0, 10);
+}
+
+function inferGranularityFromKey(periodKey, fallback = 'month') {
+  const k = String(periodKey || '');
+  if (k.startsWith('DAY:')) return 'day';
+  if (k.startsWith('WEEK:')) return 'week';
+  if (k.startsWith('YEAR:')) return 'year';
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k)) return 'month';
+  return fallback;
+}
+
+function getCurrentPeriodKey(granularity = 'month') {
+  const today = getTodayDateKey();
+  if (granularity === 'day') return `DAY:${today}`;
+  if (granularity === 'week') return `WEEK:${getWeekMondayDateKey(today)}`;
+  if (granularity === 'year') return `YEAR:${today.slice(0, 4)}`;
+  return today.slice(0, 7);
+}
+
+function getOrderPeriodKey(order, granularity = 'month') {
+  const ymd = getOrderDateKey(order);
+  if (granularity === 'day') return `DAY:${ymd}`;
+  if (granularity === 'week') return `WEEK:${getWeekMondayDateKey(ymd)}`;
+  if (granularity === 'year') return `YEAR:${ymd.slice(0, 4)}`;
+  return ymd.slice(0, 7);
+}
+
+function doesArchiveMatchGranularity(archiveKey, granularity = 'month') {
+  const k = String(archiveKey || '');
+  if (granularity === 'day') return /^DAY:\d{4}-\d{2}-\d{2}$/.test(k);
+  if (granularity === 'week') return /^WEEK:\d{4}-\d{2}-\d{2}$/.test(k);
+  if (granularity === 'year') return /^YEAR:\d{4}$/.test(k);
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(k);
+}
+
+function getPeriodSortValue(periodKey) {
+  return String(periodKey || '').replace(/^(DAY:|WEEK:|YEAR:)/, '');
+}
+
+function getGranularityUnitName(granularity = 'month') {
+  if (granularity === 'day') return 'Día';
+  if (granularity === 'week') return 'Semana';
+  if (granularity === 'year') return 'Año';
+  return 'Mes';
+}
+
+function getGranularityAllLabel(granularity = 'month') {
+  if (granularity === 'day') return 'Todos los días (Total)';
+  if (granularity === 'week') return 'Todas las semanas (Total)';
+  if (granularity === 'year') return 'Todos los años (Total)';
+  return 'Todos los meses (Total)';
 }
 
 function formatMonthLabel(monthKey) {
   if (!monthKey || monthKey === 'all') return 'Todos los meses';
   const m = String(monthKey).match(/^(\d{4})-(\d{2})$/);
-  if (!m) return monthKey;
+  if (!m) return formatPeriodLabel(monthKey);
   const idx = parseInt(m[2], 10) - 1;
   return `${MONTH_NAMES_ES[idx] || m[2]} ${m[1]}`;
+}
+
+function formatPeriodLabel(periodKey, granularity = 'month') {
+  if (!periodKey || periodKey === 'all') return getGranularityAllLabel(granularity);
+  const k = String(periodKey);
+
+  const dayMatch = k.match(/^DAY:(\d{4})-(\d{2})-(\d{2})$/);
+  if (dayMatch) {
+    const y = parseInt(dayMatch[1], 10);
+    const m = parseInt(dayMatch[2], 10);
+    const d = parseInt(dayMatch[3], 10);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    const dowName = DAY_NAMES_SHORT_ES[dt.getUTCDay()] || '';
+    const mShort = MONTH_SHORT_ES[m - 1] || dayMatch[2];
+    const isToday = `${dayMatch[1]}-${dayMatch[2]}-${dayMatch[3]}` === getTodayDateKey();
+    return `${dowName} ${String(d).padStart(2, '0')} ${mShort} ${y}${isToday ? ' (Hoy)' : ''}`;
+  }
+
+  const weekMatch = k.match(/^WEEK:(\d{4})-(\d{2})-(\d{2})$/);
+  if (weekMatch) {
+    const y = parseInt(weekMatch[1], 10);
+    const m = parseInt(weekMatch[2], 10);
+    const d = parseInt(weekMatch[3], 10);
+    const dtStart = new Date(Date.UTC(y, m - 1, d));
+    const dtEnd = new Date(Date.UTC(y, m - 1, d + 6));
+    const sDay = String(dtStart.getUTCDate()).padStart(2, '0');
+    const sMon = MONTH_SHORT_ES[dtStart.getUTCMonth()] || '';
+    const sYr = dtStart.getUTCFullYear();
+    const eDay = String(dtEnd.getUTCDate()).padStart(2, '0');
+    const eMon = MONTH_SHORT_ES[dtEnd.getUTCMonth()] || '';
+    const eYr = dtEnd.getUTCFullYear();
+    const isCurrWeek = `${weekMatch[1]}-${weekMatch[2]}-${weekMatch[3]}` === getWeekMondayDateKey(getTodayDateKey());
+    const rangeTxt = sYr === eYr
+      ? `Semana ${sDay} ${sMon} – ${eDay} ${eMon} ${eYr}`
+      : `Semana ${sDay} ${sMon} ${sYr} – ${eDay} ${eMon} ${eYr}`;
+    return `${rangeTxt}${isCurrWeek ? ' (Actual)' : ''}`;
+  }
+
+  const yearMatch = k.match(/^YEAR:(\d{4})$/);
+  if (yearMatch) {
+    return `Año ${yearMatch[1]}`;
+  }
+
+  const monthMatch = k.match(/^(\d{4})-(\d{2})$/);
+  if (monthMatch) {
+    const idx = parseInt(monthMatch[2], 10) - 1;
+    return `${MONTH_NAMES_ES[idx] || monthMatch[2]} ${monthMatch[1]}`;
+  }
+
+  return k;
 }
 
 function downloadFile(filename, content, type = 'text') {
@@ -316,9 +444,12 @@ const AppState = {
   uploadedImageBase64: '',
   selectedPackColor: '#DC2626',
 
-  // Analíticas de stock y meses
+  // Analíticas de stock y periodos (Día / Semana / Mes / Año)
   stockProfitMode: 'actual', // 'actual' | 'cajetilla' | 'paquete' | 'cajon'
+  analyticsGranularity: 'day', // 'day' | 'week' | 'month' | 'year'
   analyticsMonthFilter: 'all',
+  analyticsShowDetail: false,
+  archivedPeriodCache: {},
 
   // Red
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -2113,9 +2244,25 @@ function getAvailableMonthKeys() {
     if (mk) set.add(mk);
   });
   (AppState.monthlyArchives || []).forEach((a) => {
-    if (a?.monthKey) set.add(a.monthKey);
+    if (a?.monthKey && /^\d{4}-(0[1-9]|1[0-2])$/.test(a.monthKey)) {
+      set.add(a.monthKey);
+    }
   });
   return Array.from(set).sort().reverse();
+}
+
+function getAvailablePeriodKeys(granularity = 'month') {
+  const set = new Set([getCurrentPeriodKey(granularity)]);
+  AppState.orders.forEach((o) => {
+    const pk = getOrderPeriodKey(o, granularity);
+    if (pk) set.add(pk);
+  });
+  (AppState.monthlyArchives || []).forEach((a) => {
+    if (a?.monthKey && doesArchiveMatchGranularity(a.monthKey, granularity)) {
+      set.add(a.monthKey);
+    }
+  });
+  return Array.from(set).sort((a, b) => getPeriodSortValue(b).localeCompare(getPeriodSortValue(a)));
 }
 
 function populateMonthSelectors() {
@@ -2130,12 +2277,15 @@ function populateMonthSelectors() {
     AppState.receiptsMonthFilter = recSel.value;
   }
 
+  const gran = AppState.analyticsGranularity || 'day';
+  const periods = getAvailablePeriodKeys(gran);
   const anaSel = document.getElementById('analytics-month-select');
   if (anaSel) {
     const prev = AppState.analyticsMonthFilter || 'all';
-    anaSel.innerHTML = `<option value="all">📅 Todos los meses (Total)</option>` +
-      months.map((mk) => `<option value="${esc(mk)}">📅 ${esc(formatMonthLabel(mk))}</option>`).join('');
-    anaSel.value = months.includes(prev) ? prev : 'all';
+    const icon = gran === 'day' ? '📅' : (gran === 'week' ? '📆' : (gran === 'year' ? '📊' : '🗓️'));
+    anaSel.innerHTML = `<option value="all">${icon} ${esc(getGranularityAllLabel(gran))}</option>` +
+      periods.map((pk) => `<option value="${esc(pk)}">${icon} ${esc(formatPeriodLabel(pk, gran))}</option>`).join('');
+    anaSel.value = periods.includes(prev) ? prev : 'all';
     AppState.analyticsMonthFilter = anaSel.value;
   }
 }
@@ -2308,38 +2458,46 @@ async function confirmBulkDeleteOrders() {
   }
 }
 
-async function saveMonthHistoryToCloud(monthKeyInput) {
-  let targetMonths = [];
-  if (!monthKeyInput || monthKeyInput === 'all') {
-    // Guardar todos los meses que tengan ventas activas
+async function savePeriodHistoryToCloud(periodKeyInput, granularity = null) {
+  const activeGran = granularity || AppState.analyticsGranularity || 'month';
+  let targetPeriods = [];
+
+  if (!periodKeyInput || periodKeyInput === 'all') {
     const set = new Set();
-    AppState.orders.forEach((o) => set.add(getOrderMonthKey(o)));
-    targetMonths = Array.from(set).filter(Boolean);
-    if (!targetMonths.length) targetMonths = [getCurrentMonthKey()];
+    AppState.orders.forEach((o) => set.add(getOrderPeriodKey(o, activeGran)));
+    targetPeriods = Array.from(set).filter(Boolean);
+    if (!targetPeriods.length) targetPeriods = [getCurrentPeriodKey(activeGran)];
   } else {
-    targetMonths = [monthKeyInput];
+    targetPeriods = [periodKeyInput];
   }
 
   try {
-    for (const mk of targetMonths) {
-      const monthOrders = AppState.orders.filter((o) => getOrderMonthKey(o) === mk);
+    for (const pk of targetPeriods) {
+      const pkGran = inferGranularityFromKey(pk, activeGran);
+      const periodOrders = AppState.orders.filter((o) => getOrderPeriodKey(o, pkGran) === pk);
       await DataService.posAction({
         action: 'save_monthly_archive',
-        monthKey: mk,
-        monthLabel: formatMonthLabel(mk),
-        orders: monthOrders,
+        monthKey: pk,
+        monthLabel: formatPeriodLabel(pk, pkGran),
+        orders: periodOrders,
       });
+      delete AppState.archivedPeriodCache[pk];
     }
     populateMonthSelectors();
     if (AppState.currentView === 'analytics-view') renderAnalytics();
-    if (targetMonths.length === 1) {
-      showToast(`💾 Historial de ${formatMonthLabel(targetMonths[0])} guardado en la nube`);
+    if (targetPeriods.length === 1) {
+      const pkGran = inferGranularityFromKey(targetPeriods[0], activeGran);
+      showToast(`💾 Historial de ${formatPeriodLabel(targetPeriods[0], pkGran)} guardado en la nube`);
     } else {
-      showToast(`💾 ${targetMonths.length} meses guardados en la nube`);
+      showToast(`💾 ${targetPeriods.length} periodos guardados en la nube`);
     }
   } catch (err) {
-    alert('No se pudo guardar el historial mensual: ' + err.message);
+    alert('No se pudo guardar el historial en la nube: ' + err.message);
   }
+}
+
+async function saveMonthHistoryToCloud(monthKeyInput) {
+  return savePeriodHistoryToCloud(monthKeyInput, 'month');
 }
 
 function renderReceiptDetail() {
@@ -3273,17 +3431,17 @@ function renderStockProfitAnalytics() {
   });
 }
 
-function computeMonthlySummaryList() {
-  const months = getAvailableMonthKeys();
+function computePeriodSummaryList(granularity = 'month') {
+  const periods = getAvailablePeriodKeys(granularity);
   const archiveMap = new Map((AppState.monthlyArchives || []).map((a) => [a.monthKey, a]));
 
-  return months.map((mk) => {
-    const liveValid = AppState.orders.filter((o) => o.estado_pago !== 'Anulado' && getOrderMonthKey(o) === mk);
+  return periods.map((pk) => {
+    const liveValid = AppState.orders.filter((o) => o.estado_pago !== 'Anulado' && getOrderPeriodKey(o, granularity) === pk);
     const liveGross = liveValid.reduce((s, o) => s + (Number(o.total) || 0), 0);
     const liveCost = liveValid.reduce((s, o) => s + (o.items || []).reduce((is, it) => is + (Number(it.costo) || 0) * (Number(it.qty) || 0), 0), 0);
     const liveCount = liveValid.length;
 
-    const arch = archiveMap.get(mk);
+    const arch = archiveMap.get(pk);
     // Si hay un cierre guardado en nube con más ventas (ej. porque se borraron recibos antiguos del listado activo), mostrar el respaldo guardado
     const useArchive = arch && arch.ordersCount > liveCount;
 
@@ -3291,10 +3449,13 @@ function computeMonthlySummaryList() {
     const gross = useArchive ? arch.grossSales : liveGross;
     const cost = useArchive ? arch.totalCost : liveCost;
     const profit = useArchive ? arch.netProfit : (liveGross - liveCost);
+    const label = formatPeriodLabel(pk, granularity);
 
     return {
-      monthKey: mk,
-      monthLabel: formatMonthLabel(mk),
+      periodKey: pk,
+      periodLabel: label,
+      monthKey: pk,
+      monthLabel: label,
       isArchived: Boolean(arch),
       savedAt: arch?.savedAt || null,
       count,
@@ -3307,62 +3468,225 @@ function computeMonthlySummaryList() {
   });
 }
 
+function computeMonthlySummaryList() {
+  return computePeriodSummaryList('month');
+}
+
+async function renderPeriodDetailTickets(periodList, selectedPeriod, gran) {
+  const detailBox = document.getElementById('analytics-period-detail-box');
+  const titleEl = document.getElementById('analytics-detail-title');
+  const subEl = document.getElementById('analytics-detail-subtitle');
+  const listEl = document.getElementById('analytics-detail-tickets-list');
+  if (!detailBox || !listEl) return;
+
+  if (!AppState.analyticsShowDetail) {
+    detailBox.style.display = 'none';
+    return;
+  }
+
+  detailBox.style.display = 'block';
+  const label = selectedPeriod === 'all'
+    ? getGranularityAllLabel(gran)
+    : formatPeriodLabel(selectedPeriod, gran);
+
+  if (titleEl) titleEl.textContent = `👁️ Ventas de: ${label}`;
+
+  let ordersToShow = selectedPeriod === 'all'
+    ? AppState.orders.filter((o) => o.estado_pago !== 'Anulado')
+    : AppState.orders.filter((o) => o.estado_pago !== 'Anulado' && getOrderPeriodKey(o, gran) === selectedPeriod);
+
+  // Si se seleccionó un periodo con respaldo en la nube, traer los tickets archivados para no perder ventas borradas
+  if (selectedPeriod !== 'all') {
+    const pEntry = periodList.find((p) => p.periodKey === selectedPeriod);
+    if (pEntry?.isArchived) {
+      let archOrders = AppState.archivedPeriodCache[selectedPeriod];
+      if (!archOrders && navigator.onLine) {
+        try {
+          const res = await postPos({ action: 'get_monthly_archive', monthKey: selectedPeriod });
+          if (Array.isArray(res?.archive?.orders)) {
+            archOrders = res.archive.orders;
+            AppState.archivedPeriodCache[selectedPeriod] = archOrders;
+          }
+        } catch {}
+      }
+      if (Array.isArray(archOrders) && archOrders.length) {
+        const merged = new Map();
+        archOrders.forEach((o) => { if (o?.id && o.estado_pago !== 'Anulado') merged.set(String(o.id), o); });
+        ordersToShow.forEach((o) => { if (o?.id) merged.set(String(o.id), o); });
+        ordersToShow = Array.from(merged.values());
+      }
+    }
+  }
+
+  const totalSum = ordersToShow.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  if (subEl) {
+    subEl.textContent = `${ordersToShow.length} ticket(s) válido(s) · Total: ${money(totalSum)}`;
+  }
+
+  if (!ordersToShow.length) {
+    listEl.innerHTML = `<div style="padding:14px; text-align:center; color:var(--text-muted); font-size:12.5px;">No hay tickets registrados en este periodo.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = ordersToShow.slice(0, 80).map((o) => {
+    const itemsSummary = (o.items || [])
+      .map((it) => `${it.nombre} (${getPresentationLabel(it.presentacion)} x${it.qty})`)
+      .join(', ');
+    return `
+      <div class="period-ticket-mini-row">
+        <div style="min-width:0; flex:1 1 220px;">
+          <div><strong>${esc(o.folio || o.id)}</strong> · ${esc(o.cliente || 'Cliente General')}</div>
+          <div style="font-size:11.5px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            ${esc(o.fecha || '')} · ${esc(itemsSummary || 'Sin detalle')}
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="badge badge-neutral">${esc(o.metodo || 'Efectivo')}</span>
+          <strong style="color:var(--brand); font-size:13.5px;">${money(o.total)}</strong>
+        </div>
+      </div>`;
+  }).join('');
+}
+
 function renderAnalytics() {
+  const gran = AppState.analyticsGranularity || 'day';
+  const unitName = getGranularityUnitName(gran);
+
+  // Sincronizar pestañas activas de Día / Semana / Mes / Año
+  document.querySelectorAll('#analytics-granularity-tabs .subtab-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-gran') === gran);
+  });
+
   populateMonthSelectors();
   renderStockProfitAnalytics();
 
-  const monthlyList = computeMonthlySummaryList();
-  const selectedMonth = AppState.analyticsMonthFilter || 'all';
+  const periodList = computePeriodSummaryList(gran);
+  const selectedPeriod = AppState.analyticsMonthFilter || 'all';
 
-  // Renderizar tabla resumen mes a mes
-  const mTbody = document.getElementById('monthly-sales-table-body');
-  if (mTbody) {
-    if (!monthlyList.length) {
-      mTbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:20px; color:var(--text-muted);">Aún no hay meses con ventas.</td></tr>`;
+  // Actualizar textos dinámicos de cabecera y botones superiores
+  const headingEl = document.getElementById('analytics-summary-heading');
+  if (headingEl) {
+    headingEl.textContent = `Resumen por ${unitName} (Acciones Ver, Guardar y Excel siempre visibles)`;
+  }
+  const countEl = document.getElementById('analytics-periods-count');
+  if (countEl) {
+    countEl.textContent = `${periodList.length} ${periodList.length === 1 ? 'registro' : 'registros'}`;
+  }
+
+  const saveTopBtn = document.getElementById('btn-save-monthly-archive');
+  if (saveTopBtn) {
+    saveTopBtn.textContent = selectedPeriod === 'all'
+      ? `💾 Guardar Todo (${unitName}s)`
+      : `💾 Guardar ${unitName} en Nube`;
+  }
+  const excelTopBtn = document.getElementById('btn-export-month-analytics');
+  if (excelTopBtn) {
+    excelTopBtn.textContent = selectedPeriod === 'all'
+      ? `📥 Descargar Excel (Todo)`
+      : `📥 Excel del ${unitName}`;
+  }
+  const viewTopBtn = document.getElementById('btn-view-period-detail');
+  if (viewTopBtn) {
+    viewTopBtn.textContent = AppState.analyticsShowDetail ? '👁️ Ocultar Ventas' : '👁️ Ver Ventas';
+  }
+
+  // Banner de periodo filtrado
+  const bannerEl = document.getElementById('analytics-viewing-banner');
+  const bannerTxt = document.getElementById('analytics-viewing-text');
+  if (bannerEl) {
+    if (selectedPeriod !== 'all') {
+      bannerEl.style.display = 'flex';
+      if (bannerTxt) bannerTxt.textContent = `📌 Analizando ${unitName.toLowerCase()}: ${formatPeriodLabel(selectedPeriod, gran)}`;
     } else {
-      mTbody.innerHTML = monthlyList.map((m) => {
-        const isSel = selectedMonth === m.monthKey;
+      bannerEl.style.display = 'none';
+    }
+  }
+
+  // Renderizar tarjetas responsivas por periodo con botones Ver, Guardar y Excel 100% visibles
+  const listContainer = document.getElementById('analytics-periods-list');
+  if (listContainer) {
+    if (!periodList.length) {
+      listContainer.innerHTML = `<div style="text-align:center; padding:22px; color:var(--text-muted); background:var(--bg-app); border-radius:10px;">Aún no hay ventas registradas en este modo.</div>`;
+    } else {
+      listContainer.innerHTML = periodList.map((p) => {
+        const isSel = selectedPeriod === p.periodKey;
         return `
-          <tr class="${isSel ? 'selected' : ''}">
-            <td><strong>${esc(m.monthLabel)}</strong></td>
-            <td>
-              ${m.isArchived
-                ? `<span class="badge badge-success" title="Guardado en Neon">☁️ Guardado</span>`
-                : `<span class="badge badge-neutral">Sin guardar</span>`}
-            </td>
-            <td><strong>${m.count}</strong></td>
-            <td><strong>${money(m.gross)}</strong></td>
-            <td><strong style="color:var(--success);">${money(m.profit)}</strong></td>
-            <td>
-              <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-secondary btn-sm btn-view-month" data-mk="${esc(m.monthKey)}">👁️ Ver</button>
-                <button type="button" class="btn btn-primary btn-sm btn-save-month" data-mk="${esc(m.monthKey)}">💾 Guardar</button>
-                <button type="button" class="btn btn-success btn-sm btn-excel-month" data-mk="${esc(m.monthKey)}">📊 Excel</button>
+          <div class="analytics-period-card ${isSel ? 'selected' : ''}">
+            <div class="period-card-info">
+              <div class="period-card-title">
+                <span>${esc(p.periodLabel)}</span>
+                ${p.isArchived
+                  ? `<span class="badge badge-success" title="Respaldo guardado en Neon">☁️ Guardado</span>`
+                  : `<span class="badge badge-neutral">Sin guardar</span>`}
               </div>
-            </td>
-          </tr>`;
+              <div style="font-size:11.5px; color:var(--text-secondary);">
+                ${p.count > 0 ? `${p.count} venta(s) registrada(s)` : 'Sin ventas registradas'}
+              </div>
+            </div>
+
+            <div class="period-card-metrics">
+              <div class="period-metric-pill">
+                <span>Tickets</span>
+                <strong>${p.count}</strong>
+              </div>
+              <div class="period-metric-pill">
+                <span>Vendido</span>
+                <strong>${money(p.gross)}</strong>
+              </div>
+              <div class="period-metric-pill">
+                <span>Ganancia</span>
+                <strong style="color:var(--success);">${money(p.profit)}</strong>
+              </div>
+            </div>
+
+            <div class="period-card-actions">
+              <button type="button" class="btn ${isSel ? 'btn-primary' : 'btn-secondary'} btn-sm btn-view-period" data-pk="${esc(p.periodKey)}">
+                ${isSel && AppState.analyticsShowDetail ? '✓ Viendo' : '👁️ Ver'}
+              </button>
+              <button type="button" class="btn btn-primary btn-sm btn-save-period" data-pk="${esc(p.periodKey)}">
+                💾 Guardar
+              </button>
+              <button type="button" class="btn btn-success btn-sm btn-excel-period" data-pk="${esc(p.periodKey)}">
+                📥 Excel
+              </button>
+            </div>
+          </div>`;
       }).join('');
 
-      mTbody.querySelectorAll('.btn-view-month').forEach((btn) => {
+      listContainer.querySelectorAll('.btn-view-period').forEach((btn) => {
         btn.addEventListener('click', () => {
-          AppState.analyticsMonthFilter = btn.getAttribute('data-mk');
+          const pk = btn.getAttribute('data-pk');
+          if (AppState.analyticsMonthFilter === pk && AppState.analyticsShowDetail) {
+            AppState.analyticsShowDetail = false;
+          } else {
+            AppState.analyticsMonthFilter = pk;
+            AppState.analyticsShowDetail = true;
+          }
           const sel = document.getElementById('analytics-month-select');
           if (sel) sel.value = AppState.analyticsMonthFilter;
           renderAnalytics();
+          if (AppState.analyticsShowDetail) {
+            setTimeout(() => {
+              document.getElementById('analytics-period-detail-box')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 40);
+          }
         });
       });
 
-      mTbody.querySelectorAll('.btn-save-month').forEach((btn) => {
-        btn.addEventListener('click', () => saveMonthHistoryToCloud(btn.getAttribute('data-mk')));
+      listContainer.querySelectorAll('.btn-save-period').forEach((btn) => {
+        btn.addEventListener('click', () => savePeriodHistoryToCloud(btn.getAttribute('data-pk'), gran));
       });
 
-      mTbody.querySelectorAll('.btn-excel-month').forEach((btn) => {
-        btn.addEventListener('click', () => exportMonthOrdersCsv(btn.getAttribute('data-mk')));
+      listContainer.querySelectorAll('.btn-excel-period').forEach((btn) => {
+        btn.addEventListener('click', () => exportPeriodOrdersCsv(btn.getAttribute('data-pk'), gran));
       });
     }
   }
 
-  // Calcular KPIs del mes seleccionado (o acumulado total)
+  // Renderizar detalle de tickets si está activo
+  renderPeriodDetailTickets(periodList, selectedPeriod, gran);
+
+  // Calcular KPIs del periodo seleccionado (o acumulado total)
   let count = 0;
   let gross = 0;
   let profit = 0;
@@ -3370,24 +3694,24 @@ function renderAnalytics() {
   let archivePaymentBreakdown = null;
 
   const lblSales = document.getElementById('lbl-kpi-sales');
-  if (selectedMonth === 'all') {
-    if (lblSales) lblSales.textContent = 'Ventas Totales (Acumulado)';
-    monthlyList.forEach((m) => {
-      count += m.count;
-      gross += m.gross;
-      profit += m.profit;
+  if (selectedPeriod === 'all') {
+    if (lblSales) lblSales.textContent = `Ventas Totales (${getGranularityAllLabel(gran)})`;
+    periodList.forEach((p) => {
+      count += p.count;
+      gross += p.gross;
+      profit += p.profit;
     });
     ordersForCharts = AppState.orders.filter((o) => o.estado_pago !== 'Anulado');
   } else {
-    if (lblSales) lblSales.textContent = `Ventas de ${formatMonthLabel(selectedMonth)}`;
-    const mEntry = monthlyList.find((m) => m.monthKey === selectedMonth);
-    if (mEntry) {
-      count = mEntry.count;
-      gross = mEntry.gross;
-      profit = mEntry.profit;
-      ordersForCharts = mEntry.liveValid;
-      if (!ordersForCharts.length && mEntry.archive?.paymentBreakdown) {
-        archivePaymentBreakdown = mEntry.archive.paymentBreakdown;
+    if (lblSales) lblSales.textContent = `Ventas: ${formatPeriodLabel(selectedPeriod, gran)}`;
+    const pEntry = periodList.find((p) => p.periodKey === selectedPeriod);
+    if (pEntry) {
+      count = pEntry.count;
+      gross = pEntry.gross;
+      profit = pEntry.profit;
+      ordersForCharts = pEntry.liveValid;
+      if (!ordersForCharts.length && pEntry.archive?.paymentBreakdown) {
+        archivePaymentBreakdown = pEntry.archive.paymentBreakdown;
       }
     }
   }
@@ -3459,19 +3783,44 @@ function renderSettingsForm() {
 // =========================================================================
 // 18. EXPORTACIONES EXCEL (CSV) E IMPORTACIÓN OFFLINE LEGACY
 // =========================================================================
-async function exportMonthOrdersCsv(monthKey) {
-  if (!monthKey || monthKey === 'all') {
+async function exportPeriodOrdersCsv(periodKey, granularity = null) {
+  const activeGran = granularity || AppState.analyticsGranularity || 'month';
+  if (!periodKey || periodKey === 'all') {
+    if (AppState.currentView === 'analytics-view') {
+      const unitName = getGranularityUnitName(activeGran);
+      const periodList = computePeriodSummaryList(activeGran);
+      let csv = `REPORTE DE VENTAS POR ${unitName.toUpperCase()} — DA LOGISTICS\r\n`;
+      csv += `Generado:;${new Date().toLocaleString('es-PE')}\r\n\r\n`;
+      csv += `=== RESUMEN POR ${unitName.toUpperCase()} ===\r\n`;
+      csv += `${unitName};Respaldo Nube;Tickets;Total Vendido (S/);Ganancia Neta (S/)\r\n`;
+      periodList.forEach((p) => {
+        csv += `${p.periodLabel};${p.isArchived ? 'Guardado' : 'Sin guardar'};${p.count};${p.gross.toFixed(2)};${p.profit.toFixed(2)}\r\n`;
+      });
+      if (AppState.orders.length) {
+        csv += `\r\n=== DETALLE DE VENTAS ACTIVAS ===\r\n`;
+        csv += `${unitName};Folio;Fecha;Cliente;Telefono;Operacion;Metodo;Estado;Producto;Presentacion;Cantidad;Precio;Subtotal;Total Venta\r\n`;
+        AppState.orders.forEach((o) => {
+          const pLabel = formatPeriodLabel(getOrderPeriodKey(o, activeGran), activeGran);
+          (o.items || []).forEach((it) => {
+            csv += `${pLabel};${o.folio};${o.fecha};${o.cliente};${o.telefono || '-'};${o.tipo_operacion || 'Directa'};${o.metodo};${o.estado_pago || 'Pagado'};${it.nombre};${getPresentationLabel(it.presentacion)};${it.qty};${it.precio};${it.subtotal};${o.total}\r\n`;
+          });
+        });
+      }
+      downloadFile(`Ventas_Por_${unitName}_DaLogistics_${new Date().toISOString().slice(0, 10)}.csv`, csv);
+      return;
+    }
     exportAllOrdersCsv();
     return;
   }
 
-  let list = AppState.orders.filter((o) => getOrderMonthKey(o) === monthKey);
+  const pkGran = inferGranularityFromKey(periodKey, activeGran);
+  let list = AppState.orders.filter((o) => getOrderPeriodKey(o, pkGran) === periodKey);
 
-  // Si hay archivo guardado en la nube para este mes, combinarlo para incluir pedidos que ya hayan sido borrados del listado activo
-  const hasArch = (AppState.monthlyArchives || []).some((a) => a.monthKey === monthKey);
+  // Si hay archivo guardado en la nube para este periodo, combinarlo para incluir pedidos que ya hayan sido borrados del listado activo
+  const hasArch = (AppState.monthlyArchives || []).some((a) => a.monthKey === periodKey);
   if (hasArch && navigator.onLine) {
     try {
-      const res = await postPos({ action: 'get_monthly_archive', monthKey });
+      const res = await postPos({ action: 'get_monthly_archive', monthKey: periodKey });
       if (Array.isArray(res?.archive?.orders)) {
         const map = new Map();
         res.archive.orders.forEach((o) => { if (o?.id) map.set(String(o.id), o); });
@@ -3481,16 +3830,17 @@ async function exportMonthOrdersCsv(monthKey) {
     } catch {}
   }
 
+  const label = formatPeriodLabel(periodKey, pkGran);
   if (!list.length) {
-    showToast(`No hay ventas registradas en ${formatMonthLabel(monthKey)}`);
+    showToast(`No hay ventas registradas en ${label}`);
     return;
   }
 
   const valid = list.filter((o) => o.estado_pago !== 'Anulado');
-  const totalMes = valid.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const totalPeriodo = valid.reduce((s, o) => s + (Number(o.total) || 0), 0);
 
-  let csv = `HISTORIAL DE VENTAS — ${formatMonthLabel(monthKey).toUpperCase()}\r\n`;
-  csv += `Tickets Validos:;${valid.length};Total Vendido:;S/ ${totalMes.toFixed(2)}\r\n\r\n`;
+  let csv = `HISTORIAL DE VENTAS — ${label.toUpperCase()}\r\n`;
+  csv += `Tickets Validos:;${valid.length};Total Vendido:;S/ ${totalPeriodo.toFixed(2)}\r\n\r\n`;
   csv += 'Folio;Fecha;Cliente;Telefono;Operacion;Metodo;Estado;Producto;Presentacion;Cantidad;Precio;Subtotal;Total Venta\r\n';
   list.forEach((o) => {
     (o.items || []).forEach((it) => {
@@ -3498,8 +3848,12 @@ async function exportMonthOrdersCsv(monthKey) {
     });
   });
 
-  const safeLabel = formatMonthLabel(monthKey).replace(/\s+/g, '_');
+  const safeLabel = label.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+/g, '_').replace(/^_|_$/g, '');
   downloadFile(`Historial_Ventas_${safeLabel}.csv`, csv);
+}
+
+async function exportMonthOrdersCsv(monthKey) {
+  return exportPeriodOrdersCsv(monthKey, 'month');
 }
 
 function exportAllOrdersCsv() {
@@ -3553,11 +3907,13 @@ function exportAnalyticsCsv() {
   const soldCost = valid.reduce((s, o) => s + (o.items || []).reduce((is, it) => is + (Number(it.costo) || 0) * (Number(it.qty) || 0), 0), 0);
 
   const mode = AppState.stockProfitMode || 'actual';
+  const gran = AppState.analyticsGranularity || 'day';
+  const unitName = getGranularityUnitName(gran);
   let totStockCost = 0;
   let totStockRev = 0;
   let totStockProf = 0;
 
-  let stockRowsCsv = 'Cigarro;Marca;Stock Disponible;Equiv. Cajetillas;Costo Total (S/);Venta Estimada (S/);Ganancia Neta (S/);Rentabilidad (%)\r\n';
+  let stockRowsCsv = 'Producto;Marca;Stock Disponible;Equiv. Unidades Base;Costo Total (S/);Venta Estimada (S/);Ganancia Neta (S/);Rentabilidad (%)\r\n';
   AppState.products.forEach((p) => {
     const v = calculateProductStockValuation(p, mode);
     totStockCost += v.cost;
@@ -3567,11 +3923,18 @@ function exportAnalyticsCsv() {
   });
 
   let csv = `ANALITICAS DA LOGISTICS (${new Date().toLocaleString('es-PE')})\r\n\r\n`;
-  csv += `=== RESUMEN DE VENTAS POR MES ===\r\n`;
-  csv += `Mes;Estado Respaldo;Tickets;Total Vendido (S/);Ganancia Neta (S/)\r\n`;
-  computeMonthlySummaryList().forEach((m) => {
-    csv += `${m.monthLabel};${m.isArchived ? 'Guardado en Nube' : 'Activo'};${m.count};${m.gross.toFixed(2)};${m.profit.toFixed(2)}\r\n`;
+  csv += `=== RESUMEN DE VENTAS POR ${unitName.toUpperCase()} ===\r\n`;
+  csv += `${unitName};Estado Respaldo;Tickets;Total Vendido (S/);Ganancia Neta (S/)\r\n`;
+  computePeriodSummaryList(gran).forEach((p) => {
+    csv += `${p.periodLabel};${p.isArchived ? 'Guardado en Nube' : 'Activo'};${p.count};${p.gross.toFixed(2)};${p.profit.toFixed(2)}\r\n`;
   });
+  if (gran !== 'month') {
+    csv += `\r\n=== RESUMEN DE VENTAS POR MES ===\r\n`;
+    csv += `Mes;Estado Respaldo;Tickets;Total Vendido (S/);Ganancia Neta (S/)\r\n`;
+    computePeriodSummaryList('month').forEach((m) => {
+      csv += `${m.periodLabel};${m.isArchived ? 'Guardado en Nube' : 'Activo'};${m.count};${m.gross.toFixed(2)};${m.profit.toFixed(2)}\r\n`;
+    });
+  }
   csv += `\r\n=== GANANCIA PROYECTADA CON STOCK ACTUAL (Modo: ${mode.toUpperCase()}) ===\r\n`;
   csv += `Capital Invertido (Costo Stock):;S/ ${totStockCost.toFixed(2)}\r\n`;
   csv += `Venta Total Estimada:;S/ ${totStockRev.toFixed(2)}\r\n`;
@@ -4287,17 +4650,44 @@ function bindEvents() {
 
   document.getElementById('btn-save-client-prices')?.addEventListener('click', saveClientPrices);
 
-  // Analíticas export, selector de mes y selector de modo de ganancia de stock
+  // Analíticas: modos Día / Semana / Mes / Año, ver detalle, guardar en nube, exportar Excel y ganancia de stock
   document.getElementById('btn-export-analytics-excel')?.addEventListener('click', exportAnalyticsCsv);
+  document.querySelectorAll('#analytics-granularity-tabs .subtab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextGran = btn.getAttribute('data-gran') || 'day';
+      AppState.analyticsGranularity = nextGran;
+      AppState.analyticsMonthFilter = 'all';
+      AppState.analyticsShowDetail = false;
+      renderAnalytics();
+    });
+  });
   document.getElementById('analytics-month-select')?.addEventListener('change', (e) => {
     AppState.analyticsMonthFilter = e.target.value;
     renderAnalytics();
   });
+  document.getElementById('btn-view-period-detail')?.addEventListener('click', () => {
+    AppState.analyticsShowDetail = !AppState.analyticsShowDetail;
+    renderAnalytics();
+    if (AppState.analyticsShowDetail) {
+      setTimeout(() => {
+        document.getElementById('analytics-period-detail-box')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 40);
+    }
+  });
+  document.getElementById('btn-close-period-detail')?.addEventListener('click', () => {
+    AppState.analyticsShowDetail = false;
+    renderAnalytics();
+  });
+  document.getElementById('btn-reset-analytics-period')?.addEventListener('click', () => {
+    AppState.analyticsMonthFilter = 'all';
+    AppState.analyticsShowDetail = false;
+    renderAnalytics();
+  });
   document.getElementById('btn-save-monthly-archive')?.addEventListener('click', () => {
-    saveMonthHistoryToCloud(AppState.analyticsMonthFilter || 'all');
+    savePeriodHistoryToCloud(AppState.analyticsMonthFilter || 'all', AppState.analyticsGranularity || 'day');
   });
   document.getElementById('btn-export-month-analytics')?.addEventListener('click', () => {
-    exportMonthOrdersCsv(AppState.analyticsMonthFilter || 'all');
+    exportPeriodOrdersCsv(AppState.analyticsMonthFilter || 'all', AppState.analyticsGranularity || 'day');
   });
   document.querySelectorAll('#stock-profit-mode-tabs .subtab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
