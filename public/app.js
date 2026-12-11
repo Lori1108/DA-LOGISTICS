@@ -3855,35 +3855,244 @@ function renderSettingsForm() {
 }
 
 // =========================================================================
-// 18. EXPORTACIONES EXCEL (CSV) E IMPORTACIÓN OFFLINE LEGACY
+// 18. EXPORTACIONES EN LIBRO DE EXCEL (.XLSX) E IMPORTACIÓN
 // =========================================================================
+function xlMoney(val) {
+  return { v: Number((Number(val) || 0).toFixed(2)), t: 'n', z: '#,##0.00' };
+}
+
+function xlInt(val) {
+  return { v: Math.round(Number(val) || 0), t: 'n', z: '#,##0' };
+}
+
+function xlPct(pctVal) {
+  return { v: Number(((Number(pctVal) || 0) / 100).toFixed(4)), t: 'n', z: '0.0%' };
+}
+
+function sanitizeSheetName(rawName, usedSet) {
+  let clean = String(rawName || 'Hoja')
+    .replace(/[:\\/?*\[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) clean = 'Hoja';
+  let candidate = clean.slice(0, 31);
+  let suffix = 2;
+  while (usedSet.has(candidate.toLowerCase())) {
+    const tag = ` (${suffix++})`;
+    candidate = clean.slice(0, 31 - tag.length) + tag;
+  }
+  usedSet.add(candidate.toLowerCase());
+  return candidate;
+}
+
+function autoFitSheetColumns(aoa) {
+  const maxLens = [];
+  (aoa || []).forEach((row) => {
+    if (!Array.isArray(row)) return;
+    row.forEach((cell, cIdx) => {
+      let txt = '';
+      if (cell && typeof cell === 'object' && 'v' in cell) {
+        txt = typeof cell.v === 'number' ? cell.v.toFixed(2) : String(cell.v ?? '');
+      } else if (cell !== null && cell !== undefined) {
+        txt = String(cell);
+      }
+      const len = txt.length;
+      if (!maxLens[cIdx] || len > maxLens[cIdx]) {
+        maxLens[cIdx] = len;
+      }
+    });
+  });
+  return maxLens.map((len) => ({ wch: Math.min(44, Math.max(11, (len || 10) + 3)) }));
+}
+
+function ensureXlsxLoaded() {
+  if (typeof window !== 'undefined' && window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = '/xlsx.mini.min.js';
+    s.onload = () => (window.XLSX ? resolve(window.XLSX) : reject(new Error('XLSX no disponible')));
+    s.onerror = () => reject(new Error('No se pudo cargar el motor de Excel'));
+    document.head.appendChild(s);
+  });
+}
+
+async function downloadExcelWorkbook(filename, sheets) {
+  try {
+    const XLSX = await ensureXlsxLoaded();
+    const wb = XLSX.utils.book_new();
+    const usedNames = new Set();
+
+    (sheets || []).forEach((sh) => {
+      const rows = Array.isArray(sh?.rows) && sh.rows.length ? sh.rows : [['Sin datos']];
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = autoFitSheetColumns(rows);
+      const sheetName = sanitizeSheetName(sh?.name || 'Datos', usedNames);
+      XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    });
+
+    const cleanBase = String(filename || 'Reporte_DaLogistics')
+      .replace(/\.(csv|xlsx|xls)$/i, '')
+      .replace(/[<>:"/\\|?*]+/g, '_');
+    const finalName = `${cleanBase}.xlsx`;
+
+    const arrayBuf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([arrayBuf], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = finalName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showToast(`📗 Libro de Excel descargado: ${finalName}`);
+  } catch (err) {
+    console.error('Error generando Libro de Excel:', err);
+    showToast('Error al generar el Libro de Excel');
+  }
+}
+
+function buildOrdersWorkbookSheets(ordersList, titleBanner, includePeriodCol = null) {
+  const valid = (ordersList || []).filter((o) => o.estado_pago !== 'Anulado');
+  let sumSale = 0;
+  let sumCost = 0;
+  let sumProfit = 0;
+
+  const ticketRows = [
+    [titleBanner],
+    ['Generado:', new Date().toLocaleString('es-PE')],
+    [],
+  ];
+
+  const ticketHeader = includePeriodCol
+    ? [includePeriodCol.label, 'Folio', 'Fecha y Hora', 'Cliente / Bodega', 'Teléfono', 'Operación', 'Método de Pago', 'Estado', 'Resumen Productos', 'Venta Total (S/)', 'Costo Total (S/)', 'Ganancia Ticket (S/)']
+    : ['Folio', 'Fecha y Hora', 'Cliente / Bodega', 'Teléfono', 'Operación', 'Método de Pago', 'Estado', 'Resumen Productos', 'Venta Total (S/)', 'Costo Total (S/)', 'Ganancia Ticket (S/)'];
+  ticketRows.push(ticketHeader);
+
+  const detailHeader = includePeriodCol
+    ? [includePeriodCol.label, 'Folio', 'Fecha y Hora', 'Cliente / Bodega', 'Método de Pago', 'Estado', 'Producto', 'Presentación', 'Cantidad', 'Precio Unit. (S/)', 'Subtotal Venta (S/)', 'Costo Ítem (S/)', 'Ganancia Ítem (S/)', 'Total Ticket (S/)', 'Ganancia Ticket (S/)']
+    : ['Folio', 'Fecha y Hora', 'Cliente / Bodega', 'Método de Pago', 'Estado', 'Producto', 'Presentación', 'Cantidad', 'Precio Unit. (S/)', 'Subtotal Venta (S/)', 'Costo Ítem (S/)', 'Ganancia Ítem (S/)', 'Total Ticket (S/)', 'Ganancia Ticket (S/)'];
+  const detailRows = [detailHeader];
+
+  (ordersList || []).forEach((o) => {
+    const isVoid = o.estado_pago === 'Anulado';
+    const fin = calculateOrderFinancials(o);
+    if (!isVoid) {
+      sumSale += fin.saleTotal;
+      sumCost += fin.costTotal;
+      sumProfit += fin.profitTotal;
+    }
+
+    const itemsTxt = fin.itemsBreakdown.map((it) => `${it.qty}x ${it.nombre} (${it.presLabel})`).join(', ');
+    const pColVal = includePeriodCol ? includePeriodCol.getVal(o) : null;
+
+    const tRow = [
+      o.folio || o.id,
+      o.fecha || '',
+      o.cliente || 'Cliente General',
+      o.telefono || '-',
+      o.tipo_operacion || 'Venta Directa',
+      o.metodo || 'Efectivo',
+      o.estado_pago || 'Pagado',
+      itemsTxt || '-',
+      xlMoney(fin.saleTotal),
+      xlMoney(fin.costTotal),
+      xlMoney(isVoid ? 0 : fin.profitTotal),
+    ];
+    if (includePeriodCol) tRow.unshift(pColVal);
+    ticketRows.push(tRow);
+
+    if (fin.itemsBreakdown.length) {
+      fin.itemsBreakdown.forEach((it, idx) => {
+        const rawIt = (o.items || [])[idx] || {};
+        const dRow = [
+          o.folio || o.id,
+          o.fecha || '',
+          o.cliente || 'Cliente General',
+          o.metodo || 'Efectivo',
+          o.estado_pago || 'Pagado',
+          it.nombre,
+          it.presLabel,
+          xlInt(it.qty),
+          xlMoney(rawIt.precio || 0),
+          xlMoney(it.lineSale),
+          xlMoney(it.lineCost),
+          xlMoney(isVoid ? 0 : it.lineProfit),
+          xlMoney(fin.saleTotal),
+          xlMoney(isVoid ? 0 : fin.profitTotal),
+        ];
+        if (includePeriodCol) dRow.unshift(pColVal);
+        detailRows.push(dRow);
+      });
+    }
+  });
+
+  ticketRows.push([]);
+  const totalLabelRow = includePeriodCol
+    ? ['TOTAL VÁLIDOS', `${valid.length} ticket(s)`, '', '', '', '', '', '', '', xlMoney(sumSale), xlMoney(sumCost), xlMoney(sumProfit)]
+    : ['TOTAL VÁLIDOS', `${valid.length} ticket(s)`, '', '', '', '', '', '', xlMoney(sumSale), xlMoney(sumCost), xlMoney(sumProfit)];
+  ticketRows.push(totalLabelRow);
+
+  return [
+    { name: 'Ganancia por Ticket', rows: ticketRows },
+    { name: 'Detalle Productos', rows: detailRows },
+  ];
+}
+
 async function exportPeriodOrdersCsv(periodKey, granularity = null) {
   const activeGran = granularity || AppState.analyticsGranularity || 'month';
   if (!periodKey || periodKey === 'all') {
     if (AppState.currentView === 'analytics-view') {
       const unitName = getGranularityUnitName(activeGran);
       const periodList = computePeriodSummaryList(activeGran);
-      let csv = `REPORTE DE VENTAS POR ${unitName.toUpperCase()} — DA LOGISTICS\r\n`;
-      csv += `Generado:;${new Date().toLocaleString('es-PE')}\r\n\r\n`;
-      csv += `=== RESUMEN POR ${unitName.toUpperCase()} ===\r\n`;
-      csv += `${unitName};Respaldo Nube;Tickets;Total Vendido (S/);Ganancia Neta (S/)\r\n`;
+      let totTickets = 0;
+      let totGross = 0;
+      let totCost = 0;
+      let totProfit = 0;
+
+      const summaryRows = [
+        [`REPORTE DE VENTAS POR ${unitName.toUpperCase()} — DA LOGISTICS`],
+        ['Generado:', new Date().toLocaleString('es-PE')],
+        [],
+        [unitName, 'Respaldo Nube', 'Tickets Vendidos', 'Total Vendido (S/)', 'Costo Total (S/)', 'Ganancia Neta (S/)'],
+      ];
+
       periodList.forEach((p) => {
-        csv += `${p.periodLabel};${p.isArchived ? 'Guardado' : 'Sin guardar'};${p.count};${p.gross.toFixed(2)};${p.profit.toFixed(2)}\r\n`;
+        totTickets += p.count;
+        totGross += p.gross;
+        totCost += p.cost;
+        totProfit += p.profit;
+        summaryRows.push([
+          p.periodLabel,
+          p.isArchived ? 'Guardado en Nube' : 'Sin guardar',
+          xlInt(p.count),
+          xlMoney(p.gross),
+          xlMoney(p.cost),
+          xlMoney(p.profit),
+        ]);
       });
-      if (AppState.orders.length) {
-        csv += `\r\n=== DETALLE DE VENTAS ACTIVAS ===\r\n`;
-        csv += `${unitName};Folio;Fecha;Cliente;Telefono;Operacion;Metodo;Estado;Producto;Presentacion;Cantidad;Precio;Subtotal;Total Venta\r\n`;
-        AppState.orders.forEach((o) => {
-          const pLabel = formatPeriodLabel(getOrderPeriodKey(o, activeGran), activeGran);
-          (o.items || []).forEach((it) => {
-            csv += `${pLabel};${o.folio};${o.fecha};${o.cliente};${o.telefono || '-'};${o.tipo_operacion || 'Directa'};${o.metodo};${o.estado_pago || 'Pagado'};${it.nombre};${getPresentationLabel(it.presentacion)};${it.qty};${it.precio};${it.subtotal};${o.total}\r\n`;
-          });
-        });
-      }
-      downloadFile(`Ventas_Por_${unitName}_DaLogistics_${new Date().toISOString().slice(0, 10)}.csv`, csv);
+
+      summaryRows.push([]);
+      summaryRows.push(['TOTAL ACUMULADO', '', xlInt(totTickets), xlMoney(totGross), xlMoney(totCost), xlMoney(totProfit)]);
+
+      const orderSheets = buildOrdersWorkbookSheets(
+        AppState.orders,
+        `HISTORIAL DE TICKETS AGRUPADOS POR ${unitName.toUpperCase()} — DA LOGISTICS`,
+        {
+          label: unitName,
+          getVal: (o) => formatPeriodLabel(getOrderPeriodKey(o, activeGran), activeGran),
+        }
+      );
+
+      await downloadExcelWorkbook(
+        `Ventas_Por_${unitName}_DaLogistics_${getTodayDateKey()}`,
+        [{ name: `Resumen por ${unitName}`, rows: summaryRows }, ...orderSheets]
+      );
       return;
     }
-    exportAllOrdersCsv();
+    await exportAllOrdersCsv();
     return;
   }
 
@@ -3910,128 +4119,346 @@ async function exportPeriodOrdersCsv(periodKey, granularity = null) {
     return;
   }
 
-  const valid = list.filter((o) => o.estado_pago !== 'Anulado');
-  let totalPeriodo = 0;
-  let gananciaPeriodo = 0;
-  valid.forEach((o) => {
-    const fin = calculateOrderFinancials(o);
-    totalPeriodo += fin.saleTotal;
-    gananciaPeriodo += fin.profitTotal;
-  });
-
-  let csv = `HISTORIAL DE VENTAS Y GANANCIA POR TICKET — ${label.toUpperCase()}\r\n`;
-  csv += `Tickets Validos:;${valid.length};Total Vendido:;S/ ${totalPeriodo.toFixed(2)};Ganancia Total:;S/ ${gananciaPeriodo.toFixed(2)}\r\n\r\n`;
-  csv += 'Folio;Fecha;Cliente;Metodo;Estado;Producto;Presentacion;Cantidad;Precio Venta;Subtotal Item;Costo Item;Ganancia Item;Total Ticket;Ganancia Ticket\r\n';
-  list.forEach((o) => {
-    const fin = calculateOrderFinancials(o);
-    if (fin.itemsBreakdown.length) {
-      fin.itemsBreakdown.forEach((it, idx) => {
-        const rawIt = (o.items || [])[idx] || {};
-        csv += `${o.folio};${o.fecha};${o.cliente};${o.metodo};${o.estado_pago || 'Pagado'};${it.nombre};${it.presLabel};${it.qty};${rawIt.precio || 0};${it.lineSale.toFixed(2)};${it.lineCost.toFixed(2)};${it.lineProfit.toFixed(2)};${fin.saleTotal.toFixed(2)};${fin.profitTotal.toFixed(2)}\r\n`;
-      });
-    } else {
-      csv += `${o.folio};${o.fecha};${o.cliente};${o.metodo};${o.estado_pago || 'Pagado'};-;-;0;0;0.00;0.00;0.00;${fin.saleTotal.toFixed(2)};${fin.profitTotal.toFixed(2)}\r\n`;
-    }
-  });
-
+  const sheets = buildOrdersWorkbookSheets(
+    list,
+    `VENTAS Y GANANCIA POR TICKET — ${label.toUpperCase()}`
+  );
   const safeLabel = label.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+/g, '_').replace(/^_|_$/g, '');
-  downloadFile(`Historial_Ventas_${safeLabel}.csv`, csv);
+  await downloadExcelWorkbook(`Historial_Ventas_${safeLabel}`, sheets);
 }
 
 async function exportMonthOrdersCsv(monthKey) {
   return exportPeriodOrdersCsv(monthKey, 'month');
 }
 
-function exportAllOrdersCsv() {
+async function exportAllOrdersCsv() {
   const monthFilter = AppState.currentView === 'receipts-view' ? (AppState.receiptsMonthFilter || 'all') : 'all';
   if (monthFilter !== 'all') {
-    exportMonthOrdersCsv(monthFilter);
+    await exportMonthOrdersCsv(monthFilter);
     return;
   }
-  if (!AppState.orders.length) { showToast('No hay pedidos para exportar'); return; }
-  let csv = 'Mes;Folio;Fecha;Cliente;Telefono;Operacion;Metodo;Estado;Producto;Presentacion;Cantidad;Precio;Subtotal;Total Venta\r\n';
-  AppState.orders.forEach((o) => {
-    const mLabel = formatMonthLabel(getOrderMonthKey(o));
-    (o.items || []).forEach((it) => {
-      csv += `${mLabel};${o.folio};${o.fecha};${o.cliente};${o.telefono || '-'};${o.tipo_operacion || 'Directa'};${o.metodo};${o.estado_pago || 'Pagado'};${it.nombre};${getPresentationLabel(it.presentacion)};${it.qty};${it.precio};${it.subtotal};${o.total}\r\n`;
-    });
-  });
-  downloadFile(`Historial_Ventas_DaLogistics_${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  if (!AppState.orders.length) {
+    showToast('No hay pedidos para exportar');
+    return;
+  }
+  const sheets = buildOrdersWorkbookSheets(
+    AppState.orders,
+    'HISTORIAL COMPLETO DE VENTAS — DA LOGISTICS',
+    {
+      label: 'Mes',
+      getVal: (o) => formatMonthLabel(getOrderMonthKey(o)),
+    }
+  );
+  await downloadExcelWorkbook(`Historial_Ventas_DaLogistics_${getTodayDateKey()}`, sheets);
 }
 
-function exportSingleOrderCsv(order) {
-  let csv = `FOLIO:;${order.folio}\r\nFECHA:;${order.fecha}\r\nCLIENTE:;${order.cliente}\r\nMETODO:;${order.metodo}\r\n\r\nProducto;Presentacion;Cantidad;Precio;Subtotal\r\n`;
-  (order.items || []).forEach((it) => {
-    csv += `${it.nombre};${getPresentationLabel(it.presentacion)};${it.qty};${it.precio};${it.subtotal}\r\n`;
+async function exportSingleOrderCsv(order) {
+  if (!order) return;
+  const fin = calculateOrderFinancials(order);
+  const rows = [
+    ['COMPROBANTE / PEDIDO — DA LOGISTICS'],
+    ['Folio:', order.folio || order.id, 'Fecha:', order.fecha || ''],
+    ['Cliente:', order.cliente || 'Cliente General', 'Teléfono:', order.telefono || '-'],
+    ['Operación:', order.tipo_operacion || 'Venta Directa', 'Método Pago:', order.metodo || 'Efectivo'],
+    ['Estado:', order.estado_pago || 'Pagado', 'Vendedor:', order.vendedor || 'BILO'],
+    [],
+    ['Producto', 'Presentación', 'Cantidad', 'Precio Unit. (S/)', 'Subtotal Venta (S/)', 'Costo Ítem (S/)', 'Ganancia Ítem (S/)'],
+  ];
+
+  fin.itemsBreakdown.forEach((it, idx) => {
+    const rawIt = (order.items || [])[idx] || {};
+    rows.push([
+      it.nombre,
+      it.presLabel,
+      xlInt(it.qty),
+      xlMoney(rawIt.precio || 0),
+      xlMoney(it.lineSale),
+      xlMoney(it.lineCost),
+      xlMoney(it.lineProfit),
+    ]);
   });
-  csv += `\r\n;;;TOTAL:;${order.total}\r\n`;
-  downloadFile(`Pedido_${order.folio}.csv`, csv);
+
+  rows.push([]);
+  if (Number(order.descuento) > 0) {
+    rows.push(['', '', '', 'Descuento:', xlMoney(-Math.abs(Number(order.descuento) || 0))]);
+  }
+  if (Number(order.flete) > 0) {
+    rows.push(['', '', '', 'Flete:', xlMoney(order.flete)]);
+  }
+  rows.push(['', '', '', 'TOTAL VENTA (S/):', xlMoney(fin.saleTotal), xlMoney(fin.costTotal), xlMoney(fin.profitTotal)]);
+
+  await downloadExcelWorkbook(`Pedido_${order.folio || order.id}`, [
+    { name: `Pedido ${order.folio || ''}`.trim(), rows },
+  ]);
 }
 
-function exportProviderOrderCsv() {
-  let csv = 'Cigarro;Marca;Stock Actual (Cajetillas);Desglose;Estado\r\n';
-  AppState.products.forEach((p) => {
+async function exportProviderOrderCsv() {
+  const lowRows = [
+    ['HOJA DE PEDIDO A PROVEEDORES (BAJO STOCK / AGOTADOS) — DA LOGISTICS'],
+    ['Fecha:', new Date().toLocaleString('es-PE')],
+    [],
+    ['Producto', 'Tipo', 'Marca', 'Categoría', 'Stock Disponible', 'Unidades Base', 'Costo Caja / Cartón (S/)', 'Estado'],
+  ];
+  const allRows = [
+    ['INVENTARIO COMPLETO DE STOCK — DA LOGISTICS'],
+    ['Producto', 'Tipo', 'Marca', 'Categoría', 'Stock Disponible', 'Unidades Base', 'Costo Caja / Cartón (S/)', 'Estado'],
+  ];
+
+  let lowCount = 0;
+  const sorted = [...AppState.products].sort((a, b) => getProductTotalUnits(a) - getProductTotalUnits(b));
+  sorted.forEach((p) => {
     const u = getProductTotalUnits(p);
+    const tipo = inferProductType(p).toUpperCase();
+    const status = u <= 0 ? 'AGOTADO' : (u <= 20 ? 'BAJO STOCK' : 'OK');
+    const row = [
+      p.nombre,
+      tipo,
+      p.marca || 'General',
+      inferCategory(p),
+      formatStockReadable(p),
+      xlInt(u),
+      xlMoney(p.costo_paquete || p.costo_cajetilla || 0),
+      status,
+    ];
+    allRows.push(row);
     if (u <= 20) {
-      csv += `${p.nombre};${p.marca || ''};${u};${formatStockReadable(p)};${u === 0 ? 'AGOTADO' : 'BAJO STOCK'}\r\n`;
+      lowRows.push(row);
+      lowCount++;
     }
   });
-  downloadFile(`Pedido_Proveedores_${new Date().toISOString().slice(0, 10)}.csv`, csv);
+
+  if (lowCount === 0) {
+    lowRows.push(['Todos los productos tienen buen nivel de stock (> 20 unidades base).']);
+  }
+
+  await downloadExcelWorkbook(`Pedido_Proveedores_${getTodayDateKey()}`, [
+    { name: 'Pedir a Proveedores', rows: lowRows },
+    { name: 'Todo el Stock', rows: allRows },
+  ]);
 }
 
-function exportClientsCsv() {
-  let csv = 'Nombre;Telefono;Zona;Correo;Direccion\r\n';
-  AppState.clients.forEach((c) => {
-    csv += `${c.nombre};${c.telefono || '-'};${c.zona || '-'};${c.email || '-'};${c.address || '-'}\r\n`;
+async function exportCatalogExcel() {
+  if (!AppState.products.length) {
+    showToast('No hay productos en el catálogo');
+    return;
+  }
+  const rows = [
+    ['CATÁLOGO E INVENTARIO DE PRODUCTOS — DA LOGISTICS'],
+    ['Exportado:', new Date().toLocaleString('es-PE')],
+    [],
+    [
+      'Producto', 'Tipo', 'Marca', 'Categoría', 'Código Barras', 'Stock Actual',
+      'Precio Unidad/Caj. (S/)', 'Costo Unidad/Caj. (S/)', 'Stock Unidad/Caj.',
+      'Precio Caja/Cartón (S/)', 'Costo Caja/Cartón (S/)', 'Stock Caja/Cartón',
+      'Precio Cajón (S/)', 'Costo Cajón (S/)', 'Stock Cajón',
+    ],
+  ];
+
+  AppState.products.forEach((p) => {
+    rows.push([
+      p.nombre,
+      inferProductType(p).toUpperCase(),
+      p.marca || 'General',
+      inferCategory(p),
+      p.codigo_barras || '',
+      formatStockReadable(p),
+      xlMoney(p.precio_cajetilla),
+      xlMoney(p.costo_cajetilla),
+      xlInt(p.stock_cajetilla),
+      xlMoney(p.precio_paquete),
+      xlMoney(p.costo_paquete),
+      xlInt(p.stock_paquete),
+      xlMoney(p.precio_cajon),
+      xlMoney(p.costo_cajon),
+      xlInt(p.stock_cajon),
+    ]);
   });
-  downloadFile(`Clientes_DaLogistics_${new Date().toISOString().slice(0, 10)}.csv`, csv);
+
+  await downloadExcelWorkbook(`Catalogo_Productos_DaLogistics_${getTodayDateKey()}`, [
+    { name: 'Catálogo Productos', rows },
+  ]);
 }
 
-function exportAnalyticsCsv() {
+async function exportShiftsExcel() {
+  const allShifts = [];
+  if (AppState.activeShift) allShifts.push(AppState.activeShift);
+  if (Array.isArray(AppState.shiftHistory)) allShifts.push(...AppState.shiftHistory);
+
+  if (!allShifts.length) {
+    showToast('No hay turnos registrados para exportar');
+    return;
+  }
+
+  const rows = [
+    ['HISTORIAL DE TURNOS Y ARQUEOS DE CAJA — DA LOGISTICS'],
+    ['Exportado:', new Date().toLocaleString('es-PE')],
+    [],
+    [
+      'ID Turno', 'Estado', 'Responsable', 'Apertura', 'Cierre',
+      'Fondo Inicial (S/)', 'Ventas Efectivo (S/)', 'Yape / Plin (S/)',
+      'Transferencia (S/)', 'Tarjeta (S/)', 'Ingresos Extra (S/)',
+      'Salidas / Gastos (S/)', 'Efectivo Esperado (S/)', 'Efectivo Contado (S/)',
+      'Diferencia (S/)', 'Notas',
+    ],
+  ];
+
+  allShifts.forEach((sh) => {
+    rows.push([
+      String(sh.id || ''),
+      sh.status === 'open' ? 'ABIERTO' : 'CERRADO',
+      sh.userName || 'BILO',
+      sh.openedAt ? new Date(sh.openedAt).toLocaleString('es-PE') : '',
+      sh.closedAt ? new Date(sh.closedAt).toLocaleString('es-PE') : '-',
+      xlMoney(sh.openingCash),
+      xlMoney(sh.salesCash),
+      xlMoney(sh.salesYapePlin),
+      xlMoney(sh.salesTransfer),
+      xlMoney(sh.salesCard),
+      xlMoney(sh.cashIn),
+      xlMoney(sh.cashOut),
+      xlMoney(sh.expectedCash),
+      sh.status === 'open' ? '-' : xlMoney(sh.actualCash),
+      sh.status === 'open' ? '-' : xlMoney(sh.difference),
+      sh.notes || '',
+    ]);
+  });
+
+  await downloadExcelWorkbook(`Turnos_Caja_DaLogistics_${getTodayDateKey()}`, [
+    { name: 'Turnos y Arqueos', rows },
+  ]);
+}
+
+async function exportClientsCsv() {
+  if (!AppState.clients.length) {
+    showToast('No hay clientes registrados');
+    return;
+  }
+  const clientRows = [
+    ['Nombre', 'Teléfono', 'Zona', 'Correo', 'Dirección'],
+  ];
+  const specialRows = [
+    ['Cliente / Bodega', 'Zona', 'Producto', 'Precio Especial Unidad/Caj. (S/)', 'Precio Especial Caja/Cartón (S/)', 'Precio Especial Cajón (S/)'],
+  ];
+
+  AppState.clients.forEach((c) => {
+    clientRows.push([
+      c.nombre || '',
+      c.telefono || '-',
+      c.zona || 'GENERAL',
+      c.email || '',
+      c.address || '',
+    ]);
+    const spMap = c.precios_especiales || {};
+    Object.entries(spMap).forEach(([pid, prices]) => {
+      if (!prices) return;
+      const prod = AppState.products.find((p) => String(p.id) === String(pid));
+      specialRows.push([
+        c.nombre || '',
+        c.zona || 'GENERAL',
+        prod ? prod.nombre : `ID ${pid}`,
+        prices.cajetilla != null ? xlMoney(prices.cajetilla) : '-',
+        prices.paquete != null ? xlMoney(prices.paquete) : '-',
+        prices.cajon != null ? xlMoney(prices.cajon) : '-',
+      ]);
+    });
+  });
+
+  const sheets = [{ name: 'Directorio Clientes', rows: clientRows }];
+  if (specialRows.length > 1) {
+    sheets.push({ name: 'Tarifas Especiales', rows: specialRows });
+  }
+  await downloadExcelWorkbook(`Clientes_DaLogistics_${getTodayDateKey()}`, sheets);
+}
+
+async function exportAnalyticsCsv() {
   const valid = AppState.orders.filter((o) => o.estado_pago !== 'Anulado');
-  const gross = valid.reduce((s, o) => s + (Number(o.total) || 0), 0);
-  const soldCost = valid.reduce((s, o) => s + (o.items || []).reduce((is, it) => is + (Number(it.costo) || 0) * (Number(it.qty) || 0), 0), 0);
+  let gross = 0;
+  let soldCost = 0;
+  valid.forEach((o) => {
+    const fin = calculateOrderFinancials(o);
+    gross += fin.saleTotal;
+    soldCost += fin.costTotal;
+  });
 
   const mode = AppState.stockProfitMode || 'actual';
-  const gran = AppState.analyticsGranularity || 'day';
-  const unitName = getGranularityUnitName(gran);
   let totStockCost = 0;
   let totStockRev = 0;
   let totStockProf = 0;
 
-  let stockRowsCsv = 'Producto;Marca;Stock Disponible;Equiv. Unidades Base;Costo Total (S/);Venta Estimada (S/);Ganancia Neta (S/);Rentabilidad (%)\r\n';
+  const stockTableRows = [];
   AppState.products.forEach((p) => {
     const v = calculateProductStockValuation(p, mode);
     totStockCost += v.cost;
     totStockRev += v.revenue;
     totStockProf += v.profit;
-    stockRowsCsv += `${p.nombre};${p.marca || ''};${formatStockReadable(p)};${v.totalUnits};${v.cost.toFixed(2)};${v.revenue.toFixed(2)};${v.profit.toFixed(2)};${v.roiPct.toFixed(1)}%\r\n`;
+    stockTableRows.push([
+      p.nombre,
+      inferProductType(p).toUpperCase(),
+      p.marca || 'General',
+      formatStockReadable(p),
+      xlInt(v.totalUnits),
+      xlMoney(v.cost),
+      xlMoney(v.revenue),
+      xlMoney(v.profit),
+      xlPct(v.roiPct),
+    ]);
   });
 
-  let csv = `ANALITICAS DA LOGISTICS (${new Date().toLocaleString('es-PE')})\r\n\r\n`;
-  csv += `=== RESUMEN DE VENTAS POR ${unitName.toUpperCase()} ===\r\n`;
-  csv += `${unitName};Estado Respaldo;Tickets;Total Vendido (S/);Ganancia Neta (S/)\r\n`;
-  computePeriodSummaryList(gran).forEach((p) => {
-    csv += `${p.periodLabel};${p.isArchived ? 'Guardado en Nube' : 'Activo'};${p.count};${p.gross.toFixed(2)};${p.profit.toFixed(2)}\r\n`;
-  });
-  if (gran !== 'month') {
-    csv += `\r\n=== RESUMEN DE VENTAS POR MES ===\r\n`;
-    csv += `Mes;Estado Respaldo;Tickets;Total Vendido (S/);Ganancia Neta (S/)\r\n`;
-    computePeriodSummaryList('month').forEach((m) => {
-      csv += `${m.periodLabel};${m.isArchived ? 'Guardado en Nube' : 'Activo'};${m.count};${m.gross.toFixed(2)};${m.profit.toFixed(2)}\r\n`;
+  const totalRoi = totStockCost > 0 ? (totStockProf / totStockCost) * 100 : 0;
+
+  const stockSheetRows = [
+    ['GANANCIA PROYECTADA CON TU STOCK ACTUAL — DA LOGISTICS'],
+    ['Generado:', new Date().toLocaleString('es-PE'), 'Modo Valuación:', mode.toUpperCase()],
+    [],
+    ['Capital Invertido (Costo Stock S/)', 'Venta Total Estimada (S/)', 'Ganancia Neta con tu Stock (S/)', 'Rentabilidad sobre Costo'],
+    [xlMoney(totStockCost), xlMoney(totStockRev), xlMoney(totStockProf), xlPct(totalRoi)],
+    [],
+    ['Producto', 'Tipo', 'Marca', 'Stock Disponible', 'Unidades Base', 'Costo Total (S/)', 'Venta Estimada (S/)', 'Ganancia Neta (S/)', 'Rentabilidad (%)'],
+    ...stockTableRows,
+    [],
+    ['TOTAL INVENTARIO ACTUAL', '', '', '', '', xlMoney(totStockCost), xlMoney(totStockRev), xlMoney(totStockProf), xlPct(totalRoi)],
+  ];
+
+  const buildPeriodSheet = (granKey, sheetTitle) => {
+    const uName = getGranularityUnitName(granKey);
+    const list = computePeriodSummaryList(granKey);
+    let tCount = 0;
+    let tGross = 0;
+    let tCost = 0;
+    let tProf = 0;
+    const rows = [
+      [`RESUMEN DE VENTAS POR ${uName.toUpperCase()} — DA LOGISTICS`],
+      [],
+      [uName, 'Respaldo Nube', 'Tickets Vendidos', 'Total Vendido (S/)', 'Costo Total (S/)', 'Ganancia Neta (S/)'],
+    ];
+    list.forEach((p) => {
+      tCount += p.count;
+      tGross += p.gross;
+      tCost += p.cost;
+      tProf += p.profit;
+      rows.push([
+        p.periodLabel,
+        p.isArchived ? 'Guardado en Nube' : 'Sin guardar',
+        xlInt(p.count),
+        xlMoney(p.gross),
+        xlMoney(p.cost),
+        xlMoney(p.profit),
+      ]);
     });
-  }
-  csv += `\r\n=== GANANCIA PROYECTADA CON STOCK ACTUAL (Modo: ${mode.toUpperCase()}) ===\r\n`;
-  csv += `Capital Invertido (Costo Stock):;S/ ${totStockCost.toFixed(2)}\r\n`;
-  csv += `Venta Total Estimada:;S/ ${totStockRev.toFixed(2)}\r\n`;
-  csv += `Ganancia Neta con tu Stock:;S/ ${totStockProf.toFixed(2)}\r\n\r\n`;
-  csv += stockRowsCsv;
-  csv += `\r\n=== VENTAS YA REALIZADAS ===\r\n`;
-  csv += `Ventas Brutas:;S/ ${gross.toFixed(2)}\r\n`;
-  csv += `Tickets Emitidos:;${valid.length}\r\n`;
-  csv += `Ganancia Ya Obtenida:;S/ ${(gross - soldCost).toFixed(2)}\r\n`;
+    rows.push([]);
+    rows.push(['TOTAL ACUMULADO', '', xlInt(tCount), xlMoney(tGross), xlMoney(tCost), xlMoney(tProf)]);
+    return { name: sheetTitle, rows };
+  };
 
-  downloadFile(`Analiticas_DaLogistics_${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  const sheets = [
+    { name: 'Ganancia Stock Actual', rows: stockSheetRows },
+    buildPeriodSheet('day', 'Ventas por Dia'),
+    buildPeriodSheet('week', 'Ventas por Semana'),
+    buildPeriodSheet('month', 'Ventas por Mes'),
+    buildPeriodSheet('year', 'Ventas por Ano'),
+  ];
+
+  await downloadExcelWorkbook(`Analiticas_DaLogistics_${getTodayDateKey()}`, sheets);
 }
 
 async function downloadOfflinePOS() {
@@ -4501,6 +4928,7 @@ function bindEvents() {
       showToast(err.message);
     }
   });
+  document.getElementById('btn-export-shifts-excel')?.addEventListener('click', exportShiftsExcel);
 
   // Artículos y Descuentos subtabs
   document.querySelectorAll('#items-subtabs .subtab-btn').forEach((b) => {
@@ -4595,7 +5023,8 @@ function bindEvents() {
     showToast(`Producto "${prod.nombre}" guardado`);
   });
 
-  // Exportar / Importar Inventario JSON & Proveedores
+  // Exportar / Importar Inventario Excel, JSON & Proveedores
+  document.getElementById('btn-export-catalog-excel')?.addEventListener('click', exportCatalogExcel);
   document.getElementById('btn-download-order-sheet')?.addEventListener('click', exportProviderOrderCsv);
   document.getElementById('btn-export-inventory')?.addEventListener('click', () => {
     downloadFile(`Inventario_DaLogistics_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({
@@ -4659,42 +5088,60 @@ function bindEvents() {
   document.getElementById('client-dir-zone-select')?.addEventListener('change', renderClientsTable);
   document.getElementById('btn-export-clients-excel')?.addEventListener('click', exportClientsCsv);
   document.getElementById('btn-import-clients-excel')?.addEventListener('click', () => document.getElementById('file-import-clients').click());
-  document.getElementById('file-import-clients')?.addEventListener('change', (e) => {
+  document.getElementById('file-import-clients')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async (ev) => {
-      const lines = ev.target.result.split(/\r?\n/);
+    try {
+      let rows = [];
+      const isExcel = /\.(xlsx|xls)$/i.test(file.name || '');
+      if (isExcel) {
+        const XLSX = await ensureXlsxLoaded();
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        const firstSheet = wb.Sheets[wb.SheetNames[0]];
+        rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+      } else {
+        const text = await file.text();
+        rows = text.split(/\r?\n/).map((line) => {
+          const delim = line.includes(';') ? ';' : ',';
+          return line.split(delim).map((s) => s.replace(/^"|"$/g, '').trim());
+        });
+      }
+
       let count = 0;
       const byName = new Map(AppState.clients.map((c) => [(c.nombre || '').toUpperCase(), c]));
-      lines.forEach((line) => {
-        const delim = line.includes(';') ? ';' : ',';
-        const cols = line.split(delim).map((s) => s.replace(/^"|"$/g, '').trim());
-        const name = cols[0];
-        if (!name || name.toLowerCase() === 'nombre' || name.includes('DIRECTORIO')) return;
+      rows.forEach((cols) => {
+        if (!Array.isArray(cols) || !cols.length) return;
+        const name = String(cols[0] ?? '').trim();
+        if (!name || name.toLowerCase() === 'nombre' || name.toUpperCase().includes('DIRECTORIO')) return;
         const key = name.toUpperCase();
         const prev = byName.get(key);
         byName.set(key, {
           ...(prev || {}),
           id: prev ? prev.id : `client_${Date.now()}_${count}`,
           nombre: name,
-          telefono: cols[1] || prev?.telefono || '-',
-          zona: (cols[2] || prev?.zona || 'GENERAL').toUpperCase(),
-          email: cols[3] || prev?.email || '',
-          address: cols[4] || prev?.address || '',
+          telefono: String(cols[1] ?? '').trim() || prev?.telefono || '-',
+          zona: (String(cols[2] ?? '').trim() || prev?.zona || 'GENERAL').toUpperCase(),
+          email: String(cols[3] ?? '').trim() || prev?.email || '',
+          address: String(cols[4] ?? '').trim() || prev?.address || '',
         });
         count++;
       });
+
       if (count > 0) {
         AppState.clients = Array.from(byName.values());
         await DataService.persistStore({ clients: true });
         populateZoneSelects();
         renderClientsTable();
-        showToast(`${count} clientes importados`);
+        showToast(`📗 ${count} clientes importados desde Excel`);
+      } else {
+        showToast('No se encontraron filas válidas en el archivo');
       }
-      e.target.value = '';
-    };
-    reader.readAsText(file, 'UTF-8');
+    } catch (err) {
+      console.error('Error importando clientes:', err);
+      showToast('Archivo Excel / CSV inválido');
+    }
+    e.target.value = '';
   });
 
   document.getElementById('btn-search-map')?.addEventListener('click', () => {

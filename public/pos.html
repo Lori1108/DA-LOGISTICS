@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0F2B45">
   <title>DAA LOGISTICS — Punto de Venta</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/pos.css?v=20261211b">
+  <link rel="stylesheet" href="/pos.css?v=20261211c">
 </head>
 <body class="print-80mm">
 
@@ -492,7 +492,10 @@
 
         <!-- Historial de turnos cerrados -->
         <div class="card">
-          <h3 class="card-title">Turnos Cerrados Recientes</h3>
+          <div class="card-title" style="flex-wrap:wrap;">
+            <span>Turnos Cerrados Recientes</span>
+            <button type="button" class="btn btn-success btn-sm" id="btn-export-shifts-excel">📊 Exportar Excel</button>
+          </div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -665,8 +668,9 @@
               <div class="card-title" style="flex-wrap:wrap;">
                 <span>Catálogo Registrado</span>
                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                  <button type="button" class="btn btn-success btn-sm" id="btn-export-catalog-excel">📊 Catálogo Excel</button>
                   <button type="button" class="btn btn-success btn-sm" id="btn-download-order-sheet">📦 Pedir Proveedores</button>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-export-inventory">Exportar JSON</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-export-inventory">Respaldo JSON</button>
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-import-inventory">Importar JSON</button>
                   <input type="file" id="file-import-inventory" accept=".json" style="display:none;">
                   <input type="text" id="catalog-search-input" class="form-control" placeholder="Buscar..." style="width:170px; height:34px;">
@@ -752,8 +756,8 @@
           <h2>Clientes / Bodegas y Tarifas</h2>
           <div class="page-actions">
             <button type="button" class="btn btn-success btn-sm" id="btn-export-clients-excel">📊 Exportar Excel</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-import-clients-excel">📥 Importar CSV</button>
-            <input type="file" id="file-import-clients" accept=".csv" style="display:none;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-import-clients-excel">📥 Importar Excel</button>
+            <input type="file" id="file-import-clients" accept=".xlsx,.xls,.csv" style="display:none;">
           </div>
         </div>
 
@@ -1410,8 +1414,9 @@
   <div class="pos-toast" id="pos-toast"></div>
 
   <!-- Librerías -->
+  <script src="/xlsx.mini.min.js?v=20261211c"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/app.js?v=20261211b"></script>
+  <script src="/app.js?v=20261211c"></script>
 </body>
 </html>
