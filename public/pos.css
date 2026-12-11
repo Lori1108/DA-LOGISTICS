@@ -1711,239 +1711,318 @@ textarea.form-control {
 }
 
 /* =========================================================================
-   ANALÍTICAS POR DÍA / SEMANA / MES / AÑO (TARJETAS CON ACCIONES VISIBLES)
+   ANALÍTICAS MÓVIL-FIRST (LIMPIA, POCOS BOTONES, GANANCIA POR TICKET)
    ========================================================================= */
 .analytics-control-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  gap: 10px;
+  padding: 12px;
   background: var(--bg-app);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  margin-bottom: 16px;
-}
-
-.analytics-granularity-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
+  margin-bottom: 14px;
 }
 
 .analytics-granularity-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px;
   background: var(--bg-muted);
-  padding: 5px;
-  border-radius: var(--radius-md);
+  padding: 4px;
+  border-radius: 10px;
   width: 100%;
-  max-width: 540px;
 }
 
 .analytics-granularity-tabs .subtab-btn {
   width: 100%;
   text-align: center;
-  padding: 9px 8px;
+  padding: 8px 4px;
   font-size: 13px;
   font-weight: 800;
+  border-radius: 7px;
 }
 
-.analytics-action-bar {
+.analytics-filter-row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
   width: 100%;
 }
 
-.analytics-action-bar .analytics-period-select {
-  flex: 1 1 220px;
-  min-width: 170px;
+.analytics-filter-row .form-control {
+  flex: 1 1 auto;
+  min-width: 0;
   height: 40px;
   font-weight: 700;
+  font-size: 13.5px;
   background: var(--bg-surface);
 }
 
-.analytics-top-btns {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+.analytics-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  flex: 1 1 auto;
+  width: 100%;
 }
 
-.analytics-top-btns .btn {
-  flex: 1 1 auto;
-  min-height: 40px;
+.analytics-quick-actions .btn {
+  width: 100%;
+  height: 38px;
+  padding: 0 6px;
+  font-size: 12.5px;
+  font-weight: 800;
 }
 
-.analytics-viewing-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--brand-light);
-  border: 1.5px solid rgba(27, 74, 150, 0.28);
-  color: var(--brand-dark);
-  font-size: 13px;
-  font-weight: 700;
+.analytics-kpi-compact {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
   margin-bottom: 14px;
 }
 
-body.night-theme .analytics-viewing-banner {
-  color: #93C5FD;
+.analytics-kpi-compact .kpi-box {
+  padding: 12px 13px;
 }
 
+.analytics-kpi-compact .kpi-box strong {
+  font-size: 20px;
+}
+
+/* Lista limpia y compacta de periodos (sin repetir 3 botones por fila) */
 .analytics-periods-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
-.analytics-period-card {
+.analytics-period-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 13px 15px;
-  border-radius: var(--radius-md);
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
   border: 1.5px solid var(--border);
   background: var(--bg-surface);
+  cursor: pointer;
   transition: var(--transition);
 }
 
-.analytics-period-card:hover {
-  border-color: rgba(27, 74, 150, 0.38);
-  box-shadow: var(--shadow-xs);
+.analytics-period-row:hover {
+  border-color: var(--brand);
+  background: var(--bg-app);
 }
 
-.analytics-period-card.selected {
+.analytics-period-row.selected {
   border-color: var(--brand);
   background: linear-gradient(135deg, var(--brand-light) 0%, var(--bg-surface) 100%);
-  box-shadow: 0 2px 10px rgba(27, 74, 150, 0.12);
 }
 
-.period-card-info {
+.period-row-left {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  flex: 1 1 200px;
-  min-width: 170px;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
-.period-card-title {
-  font-size: 14.5px;
-  font-weight: 800;
-  color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.period-card-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(84px, 1fr));
-  gap: 8px;
-  flex: 1.2 1 280px;
-}
-
-.period-metric-pill {
-  background: var(--bg-app);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 6px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.period-metric-pill span {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-}
-
-.period-metric-pill strong {
+.period-row-title {
   font-size: 13.5px;
   font-weight: 800;
   color: var(--text-primary);
-}
-
-.period-card-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
-  flex: 0 1 auto;
+  gap: 6px;
 }
 
-.period-card-actions .btn {
-  min-height: 36px;
-  padding: 0 12px;
-  font-size: 12.5px;
+.period-row-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
 }
 
+.period-row-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.period-row-amounts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.period-row-sale {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.period-row-profit {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--success);
+}
+
+.period-row-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--bg-muted);
+  color: var(--brand);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+/* Detalle de Ganancia por Venta (Ticket) */
 .analytics-period-detail-box {
-  margin-top: 14px;
-  padding: 14px;
+  margin-bottom: 14px;
+  padding: 12px;
   border-radius: var(--radius-md);
   background: var(--bg-app);
   border: 1.5px solid rgba(27, 74, 150, 0.25);
 }
 
-.period-ticket-mini-list {
+.ticket-profit-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  max-height: 290px;
+  gap: 10px;
+  max-height: 460px;
   overflow-y: auto;
   margin-top: 10px;
 }
 
-.period-ticket-mini-row {
+.ticket-profit-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ticket-profit-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ticket-profit-folio {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.ticket-profit-meta {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.ticket-profit-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--bg-app);
+  font-size: 12px;
+}
+
+.ticket-profit-item-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 8px;
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  font-size: 12.5px;
 }
 
-@media (max-width: 680px) {
-  .analytics-granularity-tabs {
+.ticket-profit-item-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--text-primary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-profit-item-nums {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.ticket-profit-foot {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border);
+}
+
+.ticket-fin-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ticket-fin-pill span {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.ticket-fin-pill strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.ticket-fin-pill.profit {
+  text-align: right;
+}
+
+.ticket-fin-pill.profit strong {
+  color: var(--success);
+  font-size: 13.5px;
+}
+
+@media (max-width: 760px) {
+  .analytics-kpi-compact {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    max-width: 100%;
+    gap: 8px;
   }
 
-  .period-card-metrics {
-    width: 100%;
-    flex: 1 1 100%;
+  .analytics-kpi-compact .kpi-box {
+    padding: 10px 11px;
   }
 
-  .period-card-actions {
-    width: 100%;
-    flex: 1 1 100%;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .analytics-kpi-compact .kpi-box span {
+    font-size: 11px;
   }
 
-  .period-card-actions .btn {
-    width: 100%;
-    padding: 0 6px;
+  .analytics-kpi-compact .kpi-box strong {
+    font-size: 17.5px;
+  }
+
+  .analytics-control-panel {
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .analytics-granularity-tabs .subtab-btn {
     font-size: 12px;
+    padding: 7px 2px;
   }
 }
 

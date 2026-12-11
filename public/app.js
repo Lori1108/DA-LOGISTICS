@@ -2252,7 +2252,7 @@ function getAvailableMonthKeys() {
 }
 
 function getAvailablePeriodKeys(granularity = 'month') {
-  const set = new Set([getCurrentPeriodKey(granularity)]);
+  const set = new Set();
   AppState.orders.forEach((o) => {
     const pk = getOrderPeriodKey(o, granularity);
     if (pk) set.add(pk);
@@ -2262,6 +2262,9 @@ function getAvailablePeriodKeys(granularity = 'month') {
       set.add(a.monthKey);
     }
   });
+  if (!set.size) {
+    set.add(getCurrentPeriodKey(granularity));
+  }
   return Array.from(set).sort((a, b) => getPeriodSortValue(b).localeCompare(getPeriodSortValue(a)));
 }
 
@@ -2279,14 +2282,40 @@ function populateMonthSelectors() {
 
   const gran = AppState.analyticsGranularity || 'day';
   const periods = getAvailablePeriodKeys(gran);
+  const dayWrap = document.getElementById('analytics-day-picker-wrap');
+  const dayInput = document.getElementById('analytics-day-picker');
   const anaSel = document.getElementById('analytics-month-select');
-  if (anaSel) {
-    const prev = AppState.analyticsMonthFilter || 'all';
-    const icon = gran === 'day' ? '📅' : (gran === 'week' ? '📆' : (gran === 'year' ? '📊' : '🗓️'));
-    anaSel.innerHTML = `<option value="all">${icon} ${esc(getGranularityAllLabel(gran))}</option>` +
-      periods.map((pk) => `<option value="${esc(pk)}">${icon} ${esc(formatPeriodLabel(pk, gran))}</option>`).join('');
-    anaSel.value = periods.includes(prev) ? prev : 'all';
-    AppState.analyticsMonthFilter = anaSel.value;
+  const resetBtn = document.getElementById('btn-reset-analytics-period');
+
+  if (gran === 'day') {
+    if (dayWrap) dayWrap.style.display = 'flex';
+    if (anaSel) anaSel.style.display = 'none';
+    const curr = AppState.analyticsMonthFilter || 'all';
+    if (curr !== 'all' && !/^DAY:\d{4}-\d{2}-\d{2}$/.test(curr)) {
+      AppState.analyticsMonthFilter = 'all';
+    }
+    if (dayInput) {
+      dayInput.value = AppState.analyticsMonthFilter.startsWith('DAY:')
+        ? AppState.analyticsMonthFilter.slice(4)
+        : '';
+    }
+  } else {
+    if (dayWrap) dayWrap.style.display = 'none';
+    if (anaSel) {
+      anaSel.style.display = 'block';
+      const prev = AppState.analyticsMonthFilter || 'all';
+      const icon = gran === 'week' ? '📆' : (gran === 'year' ? '📊' : '🗓️');
+      anaSel.innerHTML = `<option value="all">${icon} ${esc(getGranularityAllLabel(gran))}</option>` +
+        periods.map((pk) => `<option value="${esc(pk)}">${icon} ${esc(formatPeriodLabel(pk, gran))}</option>`).join('');
+      anaSel.value = periods.includes(prev) ? prev : 'all';
+      AppState.analyticsMonthFilter = anaSel.value;
+    }
+  }
+
+  if (resetBtn) {
+    resetBtn.style.display = (AppState.analyticsMonthFilter && AppState.analyticsMonthFilter !== 'all')
+      ? 'inline-flex'
+      : 'none';
   }
 }
 
@@ -3431,41 +3460,96 @@ function renderStockProfitAnalytics() {
   });
 }
 
+function resolveOrderItemUnitCost(it) {
+  const savedCost = Number(it?.costo) || 0;
+  if (savedCost > 0) return savedCost;
+  const prod = AppState.products.find((p) =>
+    (it?.id && String(p.id) === String(it.id)) ||
+    (p.nombre && it?.nombre && p.nombre.trim().toLowerCase() === String(it.nombre).trim().toLowerCase())
+  );
+  if (!prod) return 0;
+  const r = getProductRates(prod);
+  const packMult = r.packMult;
+  const boxMult = r.useBoxWrap ? r.boxMult : packMult * 20;
+  const packsPerBox = Math.max(1, boxMult / packMult);
+
+  const cCaj = Number(prod.costo_cajetilla) || 0;
+  const cPaq = Number(prod.costo_paquete) || 0;
+  const cCj = Number(prod.costo_cajon) || 0;
+
+  const p = String(it?.presentacion || 'cajetilla').toLowerCase();
+  if (p === 'cajon' || p === 'caja') {
+    return cCj > 0 ? cCj : (cPaq > 0 ? cPaq * packsPerBox : cCaj * boxMult);
+  }
+  if (p === 'paquete' || p === 'carton' || p === 'cartón') {
+    return cPaq > 0 ? cPaq : (cCaj > 0 ? cCaj * packMult : cCj / packsPerBox);
+  }
+  return cCaj > 0 ? cCaj : (cPaq > 0 ? cPaq / packMult : cCj / boxMult);
+}
+
+function calculateOrderFinancials(order) {
+  const saleTotal = Number(order?.total) || 0;
+  let costTotal = 0;
+  const itemsBreakdown = (order?.items || []).map((it) => {
+    const qty = Number(it.qty) || 0;
+    const lineSale = Number(it.subtotal) || ((Number(it.precio) || 0) * qty);
+    const unitCost = resolveOrderItemUnitCost(it);
+    const lineCost = unitCost * qty;
+    const lineProfit = lineSale - lineCost;
+    costTotal += lineCost;
+    return {
+      nombre: it.nombre || 'Producto',
+      presLabel: it.presentacion_label || getPresentationLabel(it.presentacion),
+      qty,
+      lineSale,
+      lineCost,
+      lineProfit,
+    };
+  });
+  const profitTotal = saleTotal - costTotal;
+  return { saleTotal, costTotal, profitTotal, itemsBreakdown };
+}
+
+function buildSinglePeriodSummary(pk, granularity, archiveMap) {
+  const liveValid = AppState.orders.filter((o) => o.estado_pago !== 'Anulado' && getOrderPeriodKey(o, granularity) === pk);
+  let liveGross = 0;
+  let liveCost = 0;
+  liveValid.forEach((o) => {
+    const fin = calculateOrderFinancials(o);
+    liveGross += fin.saleTotal;
+    liveCost += fin.costTotal;
+  });
+  const liveCount = liveValid.length;
+
+  const arch = archiveMap.get(pk);
+  const useArchive = arch && arch.ordersCount > liveCount;
+
+  const count = useArchive ? arch.ordersCount : liveCount;
+  const gross = useArchive ? arch.grossSales : liveGross;
+  const cost = useArchive ? arch.totalCost : liveCost;
+  const profit = useArchive ? arch.netProfit : (liveGross - liveCost);
+  const label = formatPeriodLabel(pk, granularity);
+
+  return {
+    periodKey: pk,
+    periodLabel: label,
+    monthKey: pk,
+    monthLabel: label,
+    isArchived: Boolean(arch),
+    savedAt: arch?.savedAt || null,
+    count,
+    gross,
+    cost,
+    profit,
+    liveValid,
+    archive: arch || null,
+  };
+}
+
 function computePeriodSummaryList(granularity = 'month') {
   const periods = getAvailablePeriodKeys(granularity);
   const archiveMap = new Map((AppState.monthlyArchives || []).map((a) => [a.monthKey, a]));
-
-  return periods.map((pk) => {
-    const liveValid = AppState.orders.filter((o) => o.estado_pago !== 'Anulado' && getOrderPeriodKey(o, granularity) === pk);
-    const liveGross = liveValid.reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const liveCost = liveValid.reduce((s, o) => s + (o.items || []).reduce((is, it) => is + (Number(it.costo) || 0) * (Number(it.qty) || 0), 0), 0);
-    const liveCount = liveValid.length;
-
-    const arch = archiveMap.get(pk);
-    // Si hay un cierre guardado en nube con más ventas (ej. porque se borraron recibos antiguos del listado activo), mostrar el respaldo guardado
-    const useArchive = arch && arch.ordersCount > liveCount;
-
-    const count = useArchive ? arch.ordersCount : liveCount;
-    const gross = useArchive ? arch.grossSales : liveGross;
-    const cost = useArchive ? arch.totalCost : liveCost;
-    const profit = useArchive ? arch.netProfit : (liveGross - liveCost);
-    const label = formatPeriodLabel(pk, granularity);
-
-    return {
-      periodKey: pk,
-      periodLabel: label,
-      monthKey: pk,
-      monthLabel: label,
-      isArchived: Boolean(arch),
-      savedAt: arch?.savedAt || null,
-      count,
-      gross,
-      cost,
-      profit,
-      liveValid,
-      archive: arch || null,
-    };
-  });
+  return periods.map((pk) => buildSinglePeriodSummary(pk, granularity, archiveMap));
 }
 
 function computeMonthlySummaryList() {
@@ -3489,7 +3573,7 @@ async function renderPeriodDetailTickets(periodList, selectedPeriod, gran) {
     ? getGranularityAllLabel(gran)
     : formatPeriodLabel(selectedPeriod, gran);
 
-  if (titleEl) titleEl.textContent = `👁️ Ventas de: ${label}`;
+  if (titleEl) titleEl.textContent = `💰 Ganancia por Venta (Ticket) · ${label}`;
 
   let ordersToShow = selectedPeriod === 'all'
     ? AppState.orders.filter((o) => o.estado_pago !== 'Anulado')
@@ -3518,31 +3602,61 @@ async function renderPeriodDetailTickets(periodList, selectedPeriod, gran) {
     }
   }
 
-  const totalSum = ordersToShow.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  let totalSale = 0;
+  let totalProfit = 0;
+  const enriched = ordersToShow.map((o) => {
+    const fin = calculateOrderFinancials(o);
+    totalSale += fin.saleTotal;
+    totalProfit += fin.profitTotal;
+    return { order: o, fin };
+  });
+
   if (subEl) {
-    subEl.textContent = `${ordersToShow.length} ticket(s) válido(s) · Total: ${money(totalSum)}`;
+    subEl.textContent = `${enriched.length} venta(s) · Vendido: ${money(totalSale)} · Ganancia: +${money(totalProfit)}`;
   }
 
-  if (!ordersToShow.length) {
-    listEl.innerHTML = `<div style="padding:14px; text-align:center; color:var(--text-muted); font-size:12.5px;">No hay tickets registrados en este periodo.</div>`;
+  if (!enriched.length) {
+    listEl.innerHTML = `<div style="padding:16px; text-align:center; color:var(--text-muted); font-size:12.5px;">No hay ventas registradas en este día / periodo.</div>`;
     return;
   }
 
-  listEl.innerHTML = ordersToShow.slice(0, 80).map((o) => {
-    const itemsSummary = (o.items || [])
-      .map((it) => `${it.nombre} (${getPresentationLabel(it.presentacion)} x${it.qty})`)
-      .join(', ');
+  listEl.innerHTML = enriched.slice(0, 120).map(({ order: o, fin }) => {
+    const itemsHtml = fin.itemsBreakdown.length
+      ? fin.itemsBreakdown.map((it) => `
+          <div class="ticket-profit-item-line">
+            <span class="ticket-profit-item-name">${it.qty}× ${esc(it.nombre)} (${esc(it.presLabel)})</span>
+            <span class="ticket-profit-item-nums">${money(it.lineSale)} · <span style="color:${it.lineProfit >= 0 ? 'var(--success)' : 'var(--danger)'};">${it.lineProfit >= 0 ? '+' : ''}${money(it.lineProfit)}</span></span>
+          </div>`).join('')
+      : `<div style="color:var(--text-muted);">Sin detalle de productos</div>`;
+
+    const profSign = fin.profitTotal >= 0 ? '+' : '';
+    const profColor = fin.profitTotal >= 0 ? 'var(--success)' : 'var(--danger)';
+
     return `
-      <div class="period-ticket-mini-row">
-        <div style="min-width:0; flex:1 1 220px;">
-          <div><strong>${esc(o.folio || o.id)}</strong> · ${esc(o.cliente || 'Cliente General')}</div>
-          <div style="font-size:11.5px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-            ${esc(o.fecha || '')} · ${esc(itemsSummary || 'Sin detalle')}
+      <div class="ticket-profit-card">
+        <div class="ticket-profit-head">
+          <div style="min-width:0;">
+            <div class="ticket-profit-folio">${esc(o.folio || o.id)} · ${esc(o.cliente || 'Cliente General')}</div>
+            <div class="ticket-profit-meta">${esc(o.fecha || '')}</div>
           </div>
-        </div>
-        <div style="display:flex; align-items:center; gap:8px;">
           <span class="badge badge-neutral">${esc(o.metodo || 'Efectivo')}</span>
-          <strong style="color:var(--brand); font-size:13.5px;">${money(o.total)}</strong>
+        </div>
+
+        <div class="ticket-profit-items">${itemsHtml}</div>
+
+        <div class="ticket-profit-foot">
+          <div class="ticket-fin-pill">
+            <span>Venta</span>
+            <strong>${money(fin.saleTotal)}</strong>
+          </div>
+          <div class="ticket-fin-pill">
+            <span>Costo</span>
+            <strong>${money(fin.costTotal)}</strong>
+          </div>
+          <div class="ticket-fin-pill profit">
+            <span>Ganancia Ticket</span>
+            <strong style="color:${profColor};">${profSign}${money(fin.profitTotal)}</strong>
+          </div>
         </div>
       </div>`;
   }).join('');
@@ -3560,133 +3674,94 @@ function renderAnalytics() {
   populateMonthSelectors();
   renderStockProfitAnalytics();
 
-  const periodList = computePeriodSummaryList(gran);
+  const archiveMap = new Map((AppState.monthlyArchives || []).map((a) => [a.monthKey, a]));
+  const fullPeriodList = computePeriodSummaryList(gran);
   const selectedPeriod = AppState.analyticsMonthFilter || 'all';
 
-  // Actualizar textos dinámicos de cabecera y botones superiores
-  const headingEl = document.getElementById('analytics-summary-heading');
-  if (headingEl) {
-    headingEl.textContent = `Resumen por ${unitName} (Acciones Ver, Guardar y Excel siempre visibles)`;
-  }
-  const countEl = document.getElementById('analytics-periods-count');
-  if (countEl) {
-    countEl.textContent = `${periodList.length} ${periodList.length === 1 ? 'registro' : 'registros'}`;
+  // Si se eligió un día o periodo específico, mostrar ÚNICAMENTE ese día / periodo
+  let visiblePeriods = fullPeriodList;
+  let activeSingleEntry = null;
+  if (selectedPeriod !== 'all') {
+    activeSingleEntry = fullPeriodList.find((p) => p.periodKey === selectedPeriod)
+      || buildSinglePeriodSummary(selectedPeriod, gran, archiveMap);
+    visiblePeriods = [activeSingleEntry];
   }
 
+  // Textos limpios y cortos para celular en la barra única de 3 acciones
+  const viewTopBtn = document.getElementById('btn-view-period-detail');
+  if (viewTopBtn) {
+    viewTopBtn.textContent = AppState.analyticsShowDetail ? '👁️ Ocultar' : '👁️ Ver';
+    viewTopBtn.className = `btn ${AppState.analyticsShowDetail ? 'btn-primary' : 'btn-secondary'}`;
+  }
   const saveTopBtn = document.getElementById('btn-save-monthly-archive');
   if (saveTopBtn) {
-    saveTopBtn.textContent = selectedPeriod === 'all'
-      ? `💾 Guardar Todo (${unitName}s)`
-      : `💾 Guardar ${unitName} en Nube`;
+    saveTopBtn.textContent = '💾 Guardar';
   }
   const excelTopBtn = document.getElementById('btn-export-month-analytics');
   if (excelTopBtn) {
-    excelTopBtn.textContent = selectedPeriod === 'all'
-      ? `📥 Descargar Excel (Todo)`
-      : `📥 Excel del ${unitName}`;
-  }
-  const viewTopBtn = document.getElementById('btn-view-period-detail');
-  if (viewTopBtn) {
-    viewTopBtn.textContent = AppState.analyticsShowDetail ? '👁️ Ocultar Ventas' : '👁️ Ver Ventas';
+    excelTopBtn.textContent = '📥 Excel';
   }
 
-  // Banner de periodo filtrado
-  const bannerEl = document.getElementById('analytics-viewing-banner');
-  const bannerTxt = document.getElementById('analytics-viewing-text');
-  if (bannerEl) {
-    if (selectedPeriod !== 'all') {
-      bannerEl.style.display = 'flex';
-      if (bannerTxt) bannerTxt.textContent = `📌 Analizando ${unitName.toLowerCase()}: ${formatPeriodLabel(selectedPeriod, gran)}`;
-    } else {
-      bannerEl.style.display = 'none';
-    }
+  const headingEl = document.getElementById('analytics-summary-heading');
+  const countEl = document.getElementById('analytics-periods-count');
+  if (selectedPeriod !== 'all') {
+    if (headingEl) headingEl.textContent = `${unitName} seleccionado`;
+    if (countEl) countEl.textContent = 'Toca "← Todos" para ver otros';
+  } else {
+    if (headingEl) headingEl.textContent = `Ventas por ${unitName} (toca uno para verlo solo)`;
+    if (countEl) countEl.textContent = `${visiblePeriods.length} ${visiblePeriods.length === 1 ? 'registro' : 'registros'}`;
   }
 
-  // Renderizar tarjetas responsivas por periodo con botones Ver, Guardar y Excel 100% visibles
+  // Renderizar lista limpia (sin repetir 3 botones en cada fila; al tocar un día/periodo se filtra SOLO ese y abre sus tickets)
   const listContainer = document.getElementById('analytics-periods-list');
   if (listContainer) {
-    if (!periodList.length) {
-      listContainer.innerHTML = `<div style="text-align:center; padding:22px; color:var(--text-muted); background:var(--bg-app); border-radius:10px;">Aún no hay ventas registradas en este modo.</div>`;
+    if (!visiblePeriods.length) {
+      listContainer.innerHTML = `<div style="text-align:center; padding:18px; color:var(--text-muted); background:var(--bg-app); border-radius:10px; font-size:13px;">Aún no hay ventas registradas.</div>`;
     } else {
-      listContainer.innerHTML = periodList.map((p) => {
+      listContainer.innerHTML = visiblePeriods.map((p) => {
         const isSel = selectedPeriod === p.periodKey;
+        const profSign = p.profit >= 0 ? '+' : '';
         return `
-          <div class="analytics-period-card ${isSel ? 'selected' : ''}">
-            <div class="period-card-info">
-              <div class="period-card-title">
+          <div class="analytics-period-row ${isSel ? 'selected' : ''}" data-select-pk="${esc(p.periodKey)}">
+            <div class="period-row-left">
+              <div class="period-row-title">
                 <span>${esc(p.periodLabel)}</span>
-                ${p.isArchived
-                  ? `<span class="badge badge-success" title="Respaldo guardado en Neon">☁️ Guardado</span>`
-                  : `<span class="badge badge-neutral">Sin guardar</span>`}
+                ${p.isArchived ? `<span class="badge badge-success" title="Guardado en la nube">☁️</span>` : ''}
               </div>
-              <div style="font-size:11.5px; color:var(--text-secondary);">
-                ${p.count > 0 ? `${p.count} venta(s) registrada(s)` : 'Sin ventas registradas'}
+              <div class="period-row-sub">
+                ${p.count > 0 ? `${p.count} ${p.count === 1 ? 'ticket vendido' : 'tickets vendidos'}` : 'Sin ventas en esta fecha'}
               </div>
             </div>
 
-            <div class="period-card-metrics">
-              <div class="period-metric-pill">
-                <span>Tickets</span>
-                <strong>${p.count}</strong>
+            <div class="period-row-right">
+              <div class="period-row-amounts">
+                <span class="period-row-sale">${money(p.gross)}</span>
+                <span class="period-row-profit">Ganancia ${profSign}${money(p.profit)}</span>
               </div>
-              <div class="period-metric-pill">
-                <span>Vendido</span>
-                <strong>${money(p.gross)}</strong>
-              </div>
-              <div class="period-metric-pill">
-                <span>Ganancia</span>
-                <strong style="color:var(--success);">${money(p.profit)}</strong>
-              </div>
-            </div>
-
-            <div class="period-card-actions">
-              <button type="button" class="btn ${isSel ? 'btn-primary' : 'btn-secondary'} btn-sm btn-view-period" data-pk="${esc(p.periodKey)}">
-                ${isSel && AppState.analyticsShowDetail ? '✓ Viendo' : '👁️ Ver'}
-              </button>
-              <button type="button" class="btn btn-primary btn-sm btn-save-period" data-pk="${esc(p.periodKey)}">
-                💾 Guardar
-              </button>
-              <button type="button" class="btn btn-success btn-sm btn-excel-period" data-pk="${esc(p.periodKey)}">
-                📥 Excel
-              </button>
+              <span class="period-row-chevron">${isSel && AppState.analyticsShowDetail ? '✓' : 'Ver ›'}</span>
             </div>
           </div>`;
       }).join('');
 
-      listContainer.querySelectorAll('.btn-view-period').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const pk = btn.getAttribute('data-pk');
-          if (AppState.analyticsMonthFilter === pk && AppState.analyticsShowDetail) {
-            AppState.analyticsShowDetail = false;
+      listContainer.querySelectorAll('.analytics-period-row[data-select-pk]').forEach((row) => {
+        row.addEventListener('click', () => {
+          const pk = row.getAttribute('data-select-pk');
+          if (AppState.analyticsMonthFilter === pk) {
+            AppState.analyticsShowDetail = !AppState.analyticsShowDetail;
           } else {
             AppState.analyticsMonthFilter = pk;
             AppState.analyticsShowDetail = true;
           }
-          const sel = document.getElementById('analytics-month-select');
-          if (sel) sel.value = AppState.analyticsMonthFilter;
           renderAnalytics();
-          if (AppState.analyticsShowDetail) {
-            setTimeout(() => {
-              document.getElementById('analytics-period-detail-box')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }, 40);
-          }
         });
-      });
-
-      listContainer.querySelectorAll('.btn-save-period').forEach((btn) => {
-        btn.addEventListener('click', () => savePeriodHistoryToCloud(btn.getAttribute('data-pk'), gran));
-      });
-
-      listContainer.querySelectorAll('.btn-excel-period').forEach((btn) => {
-        btn.addEventListener('click', () => exportPeriodOrdersCsv(btn.getAttribute('data-pk'), gran));
       });
     }
   }
 
-  // Renderizar detalle de tickets si está activo
-  renderPeriodDetailTickets(periodList, selectedPeriod, gran);
+  // Renderizar detalle de Ganancia por Venta (Ticket) si se presionó "👁️ Ver" o se tocó una fila
+  renderPeriodDetailTickets(visiblePeriods, selectedPeriod, gran);
 
-  // Calcular KPIs del periodo seleccionado (o acumulado total)
+  // Calcular KPIs del día/periodo seleccionado (o acumulado total)
   let count = 0;
   let gross = 0;
   let profit = 0;
@@ -3695,23 +3770,22 @@ function renderAnalytics() {
 
   const lblSales = document.getElementById('lbl-kpi-sales');
   if (selectedPeriod === 'all') {
-    if (lblSales) lblSales.textContent = `Ventas Totales (${getGranularityAllLabel(gran)})`;
-    periodList.forEach((p) => {
+    if (lblSales) lblSales.textContent = 'Ventas Totales';
+    fullPeriodList.forEach((p) => {
       count += p.count;
       gross += p.gross;
       profit += p.profit;
     });
     ordersForCharts = AppState.orders.filter((o) => o.estado_pago !== 'Anulado');
   } else {
-    if (lblSales) lblSales.textContent = `Ventas: ${formatPeriodLabel(selectedPeriod, gran)}`;
-    const pEntry = periodList.find((p) => p.periodKey === selectedPeriod);
-    if (pEntry) {
-      count = pEntry.count;
-      gross = pEntry.gross;
-      profit = pEntry.profit;
-      ordersForCharts = pEntry.liveValid;
-      if (!ordersForCharts.length && pEntry.archive?.paymentBreakdown) {
-        archivePaymentBreakdown = pEntry.archive.paymentBreakdown;
+    if (lblSales) lblSales.textContent = formatPeriodLabel(selectedPeriod, gran);
+    if (activeSingleEntry) {
+      count = activeSingleEntry.count;
+      gross = activeSingleEntry.gross;
+      profit = activeSingleEntry.profit;
+      ordersForCharts = activeSingleEntry.liveValid;
+      if (!ordersForCharts.length && activeSingleEntry.archive?.paymentBreakdown) {
+        archivePaymentBreakdown = activeSingleEntry.archive.paymentBreakdown;
       }
     }
   }
@@ -3760,7 +3834,7 @@ function renderAnalytics() {
         <div><strong>${esc(t.nombre)}</strong><div style="font-size:11.5px; color:var(--text-secondary);">${esc(getPresentationLabel(t.pres))}</div></div>
         <div style="text-align:right;"><span class="badge badge-info">${t.qty} uds</span><div style="font-weight:800; font-size:12.5px; margin-top:2px;">${money(t.total)}</div></div>
       </div>`).join('')
-    : `<div style="color:var(--text-muted); padding:16px; text-align:center;">Sin detalle de artículos activos en este periodo.</div>`;
+    : `<div style="color:var(--text-muted); padding:16px; text-align:center;">Sin artículos vendidos en este periodo.</div>`;
 }
 
 // =========================================================================
@@ -3837,15 +3911,27 @@ async function exportPeriodOrdersCsv(periodKey, granularity = null) {
   }
 
   const valid = list.filter((o) => o.estado_pago !== 'Anulado');
-  const totalPeriodo = valid.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  let totalPeriodo = 0;
+  let gananciaPeriodo = 0;
+  valid.forEach((o) => {
+    const fin = calculateOrderFinancials(o);
+    totalPeriodo += fin.saleTotal;
+    gananciaPeriodo += fin.profitTotal;
+  });
 
-  let csv = `HISTORIAL DE VENTAS — ${label.toUpperCase()}\r\n`;
-  csv += `Tickets Validos:;${valid.length};Total Vendido:;S/ ${totalPeriodo.toFixed(2)}\r\n\r\n`;
-  csv += 'Folio;Fecha;Cliente;Telefono;Operacion;Metodo;Estado;Producto;Presentacion;Cantidad;Precio;Subtotal;Total Venta\r\n';
+  let csv = `HISTORIAL DE VENTAS Y GANANCIA POR TICKET — ${label.toUpperCase()}\r\n`;
+  csv += `Tickets Validos:;${valid.length};Total Vendido:;S/ ${totalPeriodo.toFixed(2)};Ganancia Total:;S/ ${gananciaPeriodo.toFixed(2)}\r\n\r\n`;
+  csv += 'Folio;Fecha;Cliente;Metodo;Estado;Producto;Presentacion;Cantidad;Precio Venta;Subtotal Item;Costo Item;Ganancia Item;Total Ticket;Ganancia Ticket\r\n';
   list.forEach((o) => {
-    (o.items || []).forEach((it) => {
-      csv += `${o.folio};${o.fecha};${o.cliente};${o.telefono || '-'};${o.tipo_operacion || 'Directa'};${o.metodo};${o.estado_pago || 'Pagado'};${it.nombre};${getPresentationLabel(it.presentacion)};${it.qty};${it.precio};${it.subtotal};${o.total}\r\n`;
-    });
+    const fin = calculateOrderFinancials(o);
+    if (fin.itemsBreakdown.length) {
+      fin.itemsBreakdown.forEach((it, idx) => {
+        const rawIt = (o.items || [])[idx] || {};
+        csv += `${o.folio};${o.fecha};${o.cliente};${o.metodo};${o.estado_pago || 'Pagado'};${it.nombre};${it.presLabel};${it.qty};${rawIt.precio || 0};${it.lineSale.toFixed(2)};${it.lineCost.toFixed(2)};${it.lineProfit.toFixed(2)};${fin.saleTotal.toFixed(2)};${fin.profitTotal.toFixed(2)}\r\n`;
+      });
+    } else {
+      csv += `${o.folio};${o.fecha};${o.cliente};${o.metodo};${o.estado_pago || 'Pagado'};-;-;0;0;0.00;0.00;0.00;${fin.saleTotal.toFixed(2)};${fin.profitTotal.toFixed(2)}\r\n`;
+    }
   });
 
   const safeLabel = label.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+/g, '_').replace(/^_|_$/g, '');
@@ -4650,7 +4736,7 @@ function bindEvents() {
 
   document.getElementById('btn-save-client-prices')?.addEventListener('click', saveClientPrices);
 
-  // Analíticas: modos Día / Semana / Mes / Año, ver detalle, guardar en nube, exportar Excel y ganancia de stock
+  // Analíticas: modos Día / Semana / Mes / Año, calendario de día específico, ver ganancia por ticket, guardar y Excel
   document.getElementById('btn-export-analytics-excel')?.addEventListener('click', exportAnalyticsCsv);
   document.querySelectorAll('#analytics-granularity-tabs .subtab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -4660,6 +4746,11 @@ function bindEvents() {
       AppState.analyticsShowDetail = false;
       renderAnalytics();
     });
+  });
+  document.getElementById('analytics-day-picker')?.addEventListener('change', (e) => {
+    const val = String(e.target.value || '').trim();
+    AppState.analyticsMonthFilter = /^\d{4}-\d{2}-\d{2}$/.test(val) ? `DAY:${val}` : 'all';
+    renderAnalytics();
   });
   document.getElementById('analytics-month-select')?.addEventListener('change', (e) => {
     AppState.analyticsMonthFilter = e.target.value;
@@ -4689,13 +4780,9 @@ function bindEvents() {
   document.getElementById('btn-export-month-analytics')?.addEventListener('click', () => {
     exportPeriodOrdersCsv(AppState.analyticsMonthFilter || 'all', AppState.analyticsGranularity || 'day');
   });
-  document.querySelectorAll('#stock-profit-mode-tabs .subtab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('#stock-profit-mode-tabs .subtab-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      AppState.stockProfitMode = btn.getAttribute('data-mode') || 'actual';
-      renderStockProfitAnalytics();
-    });
+  document.getElementById('stock-profit-mode-select')?.addEventListener('change', (e) => {
+    AppState.stockProfitMode = e.target.value || 'actual';
+    renderStockProfitAnalytics();
   });
 
   // Configuración

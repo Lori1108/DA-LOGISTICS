@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0F2B45">
   <title>DAA LOGISTICS — Punto de Venta</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/pos.css?v=20261211a">
+  <link rel="stylesheet" href="/pos.css?v=20261211b">
 </head>
 <body class="print-80mm">
 
@@ -829,124 +829,122 @@
     <!-- ==================== VISTA 6: ANALÍTICAS ==================== -->
     <section id="analytics-view" class="view-pane">
       <div class="view-scroll-body">
-        <div class="page-header">
-          <h2>Analíticas de Ventas y Ganancia de Stock</h2>
-          <button type="button" class="btn btn-success btn-sm" id="btn-export-analytics-excel">📥 Exportar Reporte Completo (Excel)</button>
+        <div class="page-header" style="margin-bottom: 12px;">
+          <h2>Analíticas</h2>
         </div>
 
-        <!-- APARTADO 1: VENTAS POR DÍA, SEMANA, MES Y AÑO + RESPALDO EN NUBE -->
-        <div class="card" style="margin-bottom: 20px; border: 1.5px solid rgba(27, 74, 150, 0.3);">
-          <div style="margin-bottom: 12px;">
-            <div style="font-size: 17px; font-weight: 800; color: var(--text-primary);" id="analytics-main-title">📊 Historial y Ventas por Día, Semana, Mes y Año</div>
-            <div style="font-size: 12.5px; font-weight: 500; color: var(--text-secondary); margin-top: 3px;">
-              Elige cómo deseas analizar tus ventas (por día, semana, mes o año), revisa el detalle, guárdalo en la nube o descárgalo en Excel.
-            </div>
-          </div>
-
-          <!-- Panel de Control Siempre Visible (Modo + Periodo + Acciones Ver / Guardar / Excel) -->
+        <!-- APARTADO 1: VENTAS POR DÍA, SEMANA, MES Y AÑO (LIMPIO PARA CELULAR) -->
+        <div class="card" style="margin-bottom: 18px; border: 1.5px solid rgba(27, 74, 150, 0.28);">
           <div class="analytics-control-panel">
-            <div class="analytics-granularity-row">
-              <span style="font-size: 12px; font-weight: 800; color: var(--text-secondary); text-transform: uppercase;">Agrupar ventas:</span>
-              <div class="analytics-granularity-tabs" id="analytics-granularity-tabs">
-                <button type="button" class="subtab-btn active" data-gran="day">📅 Por Día</button>
-                <button type="button" class="subtab-btn" data-gran="week">📆 Por Semana</button>
-                <button type="button" class="subtab-btn" data-gran="month">🗓️ Por Mes</button>
-                <button type="button" class="subtab-btn" data-gran="year">📊 Por Año</button>
-              </div>
+            <!-- 1 sola barra compacta de 4 pestañas -->
+            <div class="analytics-granularity-tabs" id="analytics-granularity-tabs">
+              <button type="button" class="subtab-btn active" data-gran="day">Día</button>
+              <button type="button" class="subtab-btn" data-gran="week">Semana</button>
+              <button type="button" class="subtab-btn" data-gran="month">Mes</button>
+              <button type="button" class="subtab-btn" data-gran="year">Año</button>
             </div>
 
-            <div class="analytics-action-bar">
-              <select id="analytics-month-select" class="form-control analytics-period-select">
-                <option value="all">📅 Todos los días (Total)</option>
+            <!-- Filtro inteligente: Calendario en modo Día | Selector en Semana/Mes/Año -->
+            <div class="analytics-filter-row">
+              <div id="analytics-day-picker-wrap" style="display:flex; align-items:center; gap:8px; flex:1 1 auto; min-width:0;">
+                <span style="font-size:12.5px; font-weight:800; color:var(--text-secondary); white-space:nowrap;">📅 Día:</span>
+                <input type="date" id="analytics-day-picker" class="form-control" title="Elegir un día específico">
+              </div>
+
+              <select id="analytics-month-select" class="form-control" style="display:none;">
+                <option value="all">Todas las semanas</option>
               </select>
-              <div class="analytics-top-btns">
-                <button type="button" class="btn btn-secondary" id="btn-view-period-detail">👁️ Ver Ventas</button>
-                <button type="button" class="btn btn-primary" id="btn-save-monthly-archive">💾 Guardar en Nube</button>
-                <button type="button" class="btn btn-success" id="btn-export-month-analytics">📥 Descargar Excel</button>
-              </div>
+
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-analytics-period" style="display:none; height:40px; padding:0 11px; flex-shrink:0;">
+                ← Todos
+              </button>
+            </div>
+
+            <!-- ÚNICA barra de 3 acciones (sin repetir botones en cada fila) -->
+            <div class="analytics-quick-actions">
+              <button type="button" class="btn btn-secondary" id="btn-view-period-detail">👁️ Ver</button>
+              <button type="button" class="btn btn-primary" id="btn-save-monthly-archive">💾 Guardar</button>
+              <button type="button" class="btn btn-success" id="btn-export-month-analytics">📥 Excel</button>
             </div>
           </div>
 
-          <!-- Banner cuando se está filtrando un periodo específico -->
-          <div id="analytics-viewing-banner" class="analytics-viewing-banner" style="display: none;">
-            <span id="analytics-viewing-text">📌 Viendo periodo seleccionado</span>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-analytics-period">↩ Ver Todo el Acumulado</button>
-          </div>
-
-          <div class="kpi-grid" style="margin-bottom: 16px;">
+          <!-- KPIs compactos 2x2 en celular / 4 columnas en PC -->
+          <div class="analytics-kpi-compact">
             <div class="kpi-box highlight">
-              <span id="lbl-kpi-sales">Ventas del Periodo</span>
+              <span id="lbl-kpi-sales">Ventas</span>
               <strong id="kpi-gross-sales">S/ 0.00</strong>
             </div>
+            <div class="kpi-box green">
+              <span>Ganancia</span>
+              <strong id="kpi-profit-margin" style="color: var(--success);">S/ 0.00</strong>
+            </div>
             <div class="kpi-box">
-              <span>Tickets Vendidos</span>
+              <span>Tickets</span>
               <strong id="kpi-ticket-count">0</strong>
             </div>
             <div class="kpi-box">
-              <span>Ticket Promedio</span>
+              <span>Ticket Prom.</span>
               <strong id="kpi-average-ticket">S/ 0.00</strong>
             </div>
-            <div class="kpi-box green">
-              <span>Ganancia Obtenida</span>
-              <strong id="kpi-profit-margin">S/ 0.00</strong>
-            </div>
           </div>
 
-          <!-- Detalle desplegable de tickets al pulsar "👁️ Ver" -->
-          <div id="analytics-period-detail-box" class="analytics-period-detail-box" style="display: none; margin-bottom: 16px;">
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-              <div>
-                <strong style="font-size:14px;" id="analytics-detail-title">Detalle de Ventas del Periodo</strong>
-                <div style="font-size:12px; color:var(--text-secondary);" id="analytics-detail-subtitle"></div>
+          <!-- Detalle de Ganancia por Venta (Ticket) al pulsar "👁️ Ver" -->
+          <div id="analytics-period-detail-box" class="analytics-period-detail-box" style="display: none;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="min-width:0;">
+                <strong style="font-size:13.5px; display:block;" id="analytics-detail-title">Ganancia por Venta (Ticket)</strong>
+                <div style="font-size:11.5px; color:var(--text-secondary);" id="analytics-detail-subtitle"></div>
               </div>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-close-period-detail">✕ Ocultar Detalle</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-close-period-detail" style="height:30px; padding:0 10px;">✕ Cerrar</button>
             </div>
-            <div id="analytics-detail-tickets-list" class="period-ticket-mini-list"></div>
+            <div id="analytics-detail-tickets-list" class="ticket-profit-list"></div>
           </div>
 
-          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <div style="font-size:12px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;" id="analytics-summary-heading">
-              Resumen por Día (Toca Ver, Guardar o Excel en cualquier fila)
+          <div id="analytics-summary-header-row" style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+            <div style="font-size:11.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;" id="analytics-summary-heading">
+              Resumen por Día
             </div>
-            <span style="font-size:11.5px; color:var(--text-muted);" id="analytics-periods-count"></span>
+            <span style="font-size:11px; color:var(--text-muted);" id="analytics-periods-count"></span>
           </div>
 
-          <!-- Lista responsiva de tarjetas con botones Ver, Guardar y Excel 100% visibles -->
           <div id="analytics-periods-list" class="analytics-periods-list"></div>
         </div>
 
         <!-- APARTADO 2: GANANCIA CON EL STOCK ACTUAL -->
-        <div class="card" style="margin-bottom: 20px; border: 1.5px solid rgba(76, 175, 80, 0.35);">
-          <div class="card-title" style="flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+        <div class="card" style="margin-bottom: 18px; border: 1.5px solid rgba(76, 175, 80, 0.35);">
+          <div class="card-title" style="flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
             <div>
-              <span style="font-size: 17px;">💰 Ganancia con el Stock que Tienes Actual</span>
-              <div style="font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-top: 2px;">
-                Calcula cuánto dinero tienes invertido hoy, cuánto recaudarás y cuánto ganarás con tu stock actual.
+              <span style="font-size: 16px;">💰 Ganancia con tu Stock Actual</span>
+              <div style="font-size: 11.5px; font-weight: 500; color: var(--text-secondary); margin-top: 2px;">
+                Inversión, venta estimada y ganancia neta de tu inventario actual.
               </div>
             </div>
-            <div class="subtabs" id="stock-profit-mode-tabs" style="margin-bottom: 0;">
-              <button type="button" class="subtab-btn active" data-mode="actual">Según Stock Actual</button>
-              <button type="button" class="subtab-btn" data-mode="cajetilla">Por Unidad / Cajetilla</button>
-              <button type="button" class="subtab-btn" data-mode="paquete">Por Caja / Cartón</button>
-              <button type="button" class="subtab-btn" data-mode="cajon">Por Cajón / Master</button>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; width:100%; max-width:340px;">
+              <select id="stock-profit-mode-select" class="form-control" style="flex:1 1 180px; height:36px; font-size:12.5px;">
+                <option value="actual">Modo: Según Stock Actual</option>
+                <option value="cajetilla">Modo: Por Unidad / Cajetilla</option>
+                <option value="paquete">Modo: Por Caja / Cartón</option>
+                <option value="cajon">Modo: Por Cajón / Master</option>
+              </select>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-export-analytics-excel" style="height:36px;">📥 Excel</button>
             </div>
           </div>
 
-          <div class="kpi-grid" style="margin-bottom: 16px;">
+          <div class="analytics-kpi-compact">
             <div class="kpi-box">
-              <span>Capital Invertido (Costo Stock)</span>
+              <span>Costo Stock</span>
               <strong id="kpi-stock-cost">S/ 0.00</strong>
             </div>
             <div class="kpi-box highlight">
-              <span>Venta Total Estimada</span>
+              <span>Venta Estimada</span>
               <strong id="kpi-stock-revenue">S/ 0.00</strong>
             </div>
             <div class="kpi-box green" style="border-width: 2px;">
-              <span style="color: var(--success); font-weight: 800;">Ganancia Neta con tu Stock</span>
-              <strong id="kpi-stock-profit" style="color: var(--success); font-size: 26px;">S/ 0.00</strong>
+              <span style="color: var(--success); font-weight: 800;">Ganancia Stock</span>
+              <strong id="kpi-stock-profit" style="color: var(--success);">S/ 0.00</strong>
             </div>
             <div class="kpi-box">
-              <span>Rentabilidad sobre Costo</span>
+              <span>Rentabilidad</span>
               <strong id="kpi-stock-roi">0.0%</strong>
             </div>
           </div>
@@ -1414,6 +1412,6 @@
   <!-- Librerías -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/app.js?v=20261211a"></script>
+  <script src="/app.js?v=20261211b"></script>
 </body>
 </html>
