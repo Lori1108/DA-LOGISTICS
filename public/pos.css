@@ -1997,8 +1997,70 @@ textarea.form-control {
   font-size: 13.5px;
 }
 
+.analytics-kpi-6 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.expense-form-grid {
+  display: grid;
+  grid-template-columns: 145px 155px 115px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 11px;
+  border-radius: 10px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.expenses-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.expense-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.expense-row-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.expense-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .expense-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .expense-form-grid #btn-add-expense {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
 @media (max-width: 760px) {
-  .analytics-kpi-compact {
+  .analytics-kpi-compact,
+  .analytics-kpi-6 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }

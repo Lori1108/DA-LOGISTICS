@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0F2B45">
   <title>DAA LOGISTICS — Punto de Venta</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/pos.css?v=20261211e">
+  <link rel="stylesheet" href="/pos.css?v=20261211f">
 </head>
 <body class="print-80mm">
 
@@ -912,15 +912,23 @@
             </div>
           </div>
 
-          <!-- KPIs compactos 2x2 en celular / 4 columnas en PC -->
-          <div class="analytics-kpi-compact">
+          <!-- KPIs compactos (2 columnas en celular / 3 columnas en PC) -->
+          <div class="analytics-kpi-compact analytics-kpi-6">
             <div class="kpi-box highlight">
               <span id="lbl-kpi-sales">Ventas</span>
               <strong id="kpi-gross-sales">S/ 0.00</strong>
             </div>
-            <div class="kpi-box green">
-              <span>Ganancia</span>
-              <strong id="kpi-profit-margin" style="color: var(--success);">S/ 0.00</strong>
+            <div class="kpi-box">
+              <span>Ganancia Ventas</span>
+              <strong id="kpi-profit-margin" style="color: var(--brand);">S/ 0.00</strong>
+            </div>
+            <div class="kpi-box" style="border-color: rgba(220, 38, 38, 0.28); background: linear-gradient(135deg, rgba(220, 38, 38, 0.06) 0%, var(--bg-surface) 100%);">
+              <span>Gastos (Flete / Viát.)</span>
+              <strong id="kpi-expenses-total" style="color: var(--danger);">-S/ 0.00</strong>
+            </div>
+            <div class="kpi-box green" style="border-width: 2px;">
+              <span style="color: var(--success); font-weight: 800;">Ganancia Neta Real</span>
+              <strong id="kpi-net-profit-real" style="color: var(--success);">S/ 0.00</strong>
             </div>
             <div class="kpi-box">
               <span>Tickets</span>
@@ -952,6 +960,51 @@
           </div>
 
           <div id="analytics-periods-list" class="analytics-periods-list"></div>
+        </div>
+
+        <!-- APARTADO 1B: GASTOS POR DÍA (FLETE, VIÁTICOS, COMBUSTIBLE, OTROS) -->
+        <div class="card" style="margin-bottom: 18px; border: 1.5px solid rgba(220, 38, 38, 0.28);">
+          <div class="card-title" style="flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+            <div>
+              <span style="font-size: 16px;">💸 Gastos por Día (Flete, Viáticos y Otros)</span>
+              <div style="font-size: 11.5px; font-weight: 500; color: var(--text-secondary); margin-top: 2px;">
+                Registra lo que gastas cada día en flete, viáticos o combustible; se descuenta automáticamente de tu ganancia neta.
+              </div>
+            </div>
+            <span class="badge badge-danger" id="analytics-expenses-total-badge" style="font-size: 12px; padding: 5px 10px;">
+              Gastos periodo: S/ 0.00
+            </span>
+          </div>
+
+          <form id="analytics-expense-form" class="expense-form-grid">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="expense-date">📅 Fecha</label>
+              <input type="date" id="expense-date" class="form-control" required style="height:38px;">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="expense-category">Tipo de Gasto</label>
+              <select id="expense-category" class="form-control" style="height:38px;">
+                <option value="Flete">🚚 Flete</option>
+                <option value="Viáticos">🍽️ Viáticos</option>
+                <option value="Combustible">⛽ Combustible</option>
+                <option value="Peaje / Pasajes">🛣️ Peaje / Pasajes</option>
+                <option value="Otros">📦 Otros Gastos</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="expense-amount">Monto (S/) *</label>
+              <input type="number" id="expense-amount" class="form-control" step="0.10" min="0.10" placeholder="0.00" required style="height:38px; font-weight:800;">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="expense-desc">Detalle / Motivo</label>
+              <input type="text" id="expense-desc" class="form-control" placeholder="Ej. Flete Bellavista, almuerzo..." style="height:38px;">
+            </div>
+            <button type="submit" class="btn btn-danger" id="btn-add-expense" style="height:38px; align-self:end; font-weight:800;">
+              ➕ Registrar Gasto
+            </button>
+          </form>
+
+          <div id="analytics-expenses-list" class="expenses-list"></div>
         </div>
 
         <!-- APARTADO 2: GANANCIA CON EL STOCK ACTUAL -->
@@ -1553,6 +1606,6 @@
   <script src="/xlsx.mini.min.js?v=20261211c"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/app.js?v=20261211e"></script>
+  <script src="/app.js?v=20261211f"></script>
 </body>
 </html>

@@ -411,6 +411,7 @@ const AppState = {
   discounts: [],
   settings: { ...DEFAULT_SETTINGS },
   monthlyArchives: [],
+  expenses: [],
 
   // Filtros POS
   activeCategory: 'all',
@@ -498,6 +499,7 @@ function savePosCache() {
       discounts: AppState.discounts,
       settings: AppState.settings,
       monthlyArchives: AppState.monthlyArchives,
+      expenses: AppState.expenses,
       updatedAt: Date.now(),
     }));
   } catch (e) {
@@ -525,6 +527,7 @@ function loadLocalCaches() {
       if (Array.isArray(p.discounts)) AppState.discounts = p.discounts;
       if (p.settings) AppState.settings = { ...DEFAULT_SETTINGS, ...p.settings };
       if (Array.isArray(p.monthlyArchives)) AppState.monthlyArchives = p.monthlyArchives;
+      if (Array.isArray(p.expenses)) AppState.expenses = p.expenses;
     }
   } catch {}
 }
@@ -561,6 +564,7 @@ function applyPosState(data) {
   if (Array.isArray(data.discounts)) AppState.discounts = data.discounts;
   if (data.settings) AppState.settings = { ...DEFAULT_SETTINGS, ...data.settings };
   if (Array.isArray(data.monthlyArchives)) AppState.monthlyArchives = data.monthlyArchives;
+  if (Array.isArray(data.expenses)) AppState.expenses = data.expenses;
   savePosCache();
 }
 
@@ -2704,10 +2708,22 @@ function getAvailableMonthKeys() {
   return Array.from(set).sort().reverse();
 }
 
+function getExpensePeriodKey(exp, granularity = 'day') {
+  const ymd = String(exp?.expenseDate || getTodayDateKey()).slice(0, 10);
+  if (granularity === 'day') return `DAY:${ymd}`;
+  if (granularity === 'week') return `WEEK:${getWeekMondayDateKey(ymd)}`;
+  if (granularity === 'year') return `YEAR:${ymd.slice(0, 4)}`;
+  return ymd.slice(0, 7);
+}
+
 function getAvailablePeriodKeys(granularity = 'month') {
   const set = new Set();
   AppState.orders.forEach((o) => {
     const pk = getOrderPeriodKey(o, granularity);
+    if (pk) set.add(pk);
+  });
+  (AppState.expenses || []).forEach((e) => {
+    const pk = getExpensePeriodKey(e, granularity);
     if (pk) set.add(pk);
   });
   (AppState.monthlyArchives || []).forEach((a) => {
@@ -4019,6 +4035,10 @@ function buildSinglePeriodSummary(pk, granularity, archiveMap) {
   const gross = useArchive ? arch.grossSales : liveGross;
   const cost = useArchive ? arch.totalCost : liveCost;
   const profit = useArchive ? arch.netProfit : (liveGross - liveCost);
+  const expenses = (AppState.expenses || [])
+    .filter((e) => getExpensePeriodKey(e, granularity) === pk)
+    .reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const netRealProfit = profit - expenses;
   const label = formatPeriodLabel(pk, granularity);
 
   return {
@@ -4032,9 +4052,88 @@ function buildSinglePeriodSummary(pk, granularity, archiveMap) {
     gross,
     cost,
     profit,
+    expenses,
+    netRealProfit,
     liveValid,
     archive: arch || null,
   };
+}
+
+function getExpenseCategoryIcon(cat) {
+  const c = String(cat || '').toLowerCase();
+  if (c.includes('flete')) return '🚚';
+  if (c.includes('viát') || c.includes('viat')) return '🍽️';
+  if (c.includes('combust')) return '⛽';
+  if (c.includes('peaje') || c.includes('pasaj')) return '🛣️';
+  return '📦';
+}
+
+function renderAnalyticsExpenses(selectedPeriod, gran) {
+  const dateInput = document.getElementById('expense-date');
+  if (dateInput) {
+    if (gran === 'day' && selectedPeriod && selectedPeriod.startsWith('DAY:')) {
+      dateInput.value = selectedPeriod.slice(4);
+    } else if (!dateInput.value) {
+      dateInput.value = getTodayDateKey();
+    }
+  }
+
+  const list = selectedPeriod === 'all'
+    ? [...(AppState.expenses || [])]
+    : (AppState.expenses || []).filter((e) => getExpensePeriodKey(e, gran) === selectedPeriod);
+
+  const totalExp = list.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const badge = document.getElementById('analytics-expenses-total-badge');
+  if (badge) {
+    const labelTxt = selectedPeriod === 'all' ? 'Total gastos' : `Gastos (${formatPeriodLabel(selectedPeriod, gran)})`;
+    badge.textContent = `${labelTxt}: ${money(totalExp)}`;
+  }
+
+  const container = document.getElementById('analytics-expenses-list');
+  if (!container) return;
+
+  if (!list.length) {
+    container.innerHTML = `<div style="text-align:center; padding:14px; color:var(--text-muted); font-size:12.5px;">No hay gastos registrados en este periodo.</div>`;
+    return;
+  }
+
+  container.innerHTML = list.map((e) => {
+    const dayLbl = formatPeriodLabel(`DAY:${e.expenseDate}`, 'day');
+    return `
+      <div class="expense-row">
+        <div class="expense-row-left">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span class="badge badge-danger">${getExpenseCategoryIcon(e.category)} ${esc(e.category)}</span>
+            <strong>${esc(e.description || e.category)}</strong>
+          </div>
+          <div style="font-size:11px; color:var(--text-secondary);">
+            📅 ${esc(dayLbl)}${e.createdBy ? ` · ${esc(e.createdBy)}` : ''}
+          </div>
+        </div>
+        <div class="expense-row-right">
+          <strong style="color:var(--danger); font-size:13.5px;">-${money(e.amount)}</strong>
+          <button type="button" class="btn btn-danger-outline btn-sm btn-del-expense" data-exp-id="${esc(e.id)}" style="height:28px; padding:0 8px;" title="Eliminar gasto">🗑️</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  container.querySelectorAll('.btn-del-expense').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-exp-id');
+      if (!confirm('¿Eliminar este gasto?')) return;
+      try {
+        const res = await DataService.posAction({ action: 'delete_expense', id });
+        if (res.offline) {
+          AppState.expenses = (AppState.expenses || []).filter((x) => String(x.id) !== String(id));
+          savePosCache();
+        }
+        renderAnalytics();
+        showToast('🗑️ Gasto eliminado');
+      } catch (err) {
+        alert('Error al eliminar gasto: ' + err.message);
+      }
+    });
+  });
 }
 
 function computePeriodSummaryList(granularity = 'month') {
@@ -4211,7 +4310,9 @@ function renderAnalytics() {
     } else {
       listContainer.innerHTML = visiblePeriods.map((p) => {
         const isSel = selectedPeriod === p.periodKey;
-        const profSign = p.profit >= 0 ? '+' : '';
+        const netVal = p.netRealProfit ?? (p.profit - (p.expenses || 0));
+        const netSign = netVal >= 0 ? '+' : '';
+        const netColor = netVal >= 0 ? 'var(--success)' : 'var(--danger)';
         return `
           <div class="analytics-period-row ${isSel ? 'selected' : ''}" data-select-pk="${esc(p.periodKey)}">
             <div class="period-row-left">
@@ -4220,14 +4321,14 @@ function renderAnalytics() {
                 ${p.isArchived ? `<span class="badge badge-success" title="Guardado en la nube">☁️</span>` : ''}
               </div>
               <div class="period-row-sub">
-                ${p.count > 0 ? `${p.count} ${p.count === 1 ? 'ticket vendido' : 'tickets vendidos'}` : 'Sin ventas en esta fecha'}
+                ${p.count > 0 ? `${p.count} ${p.count === 1 ? 'ticket' : 'tickets'}` : 'Sin ventas'}${p.expenses > 0 ? ` · <span style="color:var(--danger); font-weight:700;">Gastos -${money(p.expenses)}</span>` : ''}
               </div>
             </div>
 
             <div class="period-row-right">
               <div class="period-row-amounts">
                 <span class="period-row-sale">${money(p.gross)}</span>
-                <span class="period-row-profit">Ganancia ${profSign}${money(p.profit)}</span>
+                <span class="period-row-profit" style="color:${netColor};">Neto ${netSign}${money(netVal)}</span>
               </div>
               <span class="period-row-chevron">${isSel && AppState.analyticsShowDetail ? '✓' : 'Ver ›'}</span>
             </div>
@@ -4249,13 +4350,15 @@ function renderAnalytics() {
     }
   }
 
-  // Renderizar detalle de Ganancia por Venta (Ticket) si se presionó "👁️ Ver" o se tocó una fila
+  // Renderizar detalle de Ganancia por Venta (Ticket) y Gastos del periodo
   renderPeriodDetailTickets(visiblePeriods, selectedPeriod, gran);
+  renderAnalyticsExpenses(selectedPeriod, gran);
 
   // Calcular KPIs del día/periodo seleccionado (o acumulado total)
   let count = 0;
   let gross = 0;
   let profit = 0;
+  let expensesTotal = 0;
   let ordersForCharts = [];
   let archivePaymentBreakdown = null;
 
@@ -4266,6 +4369,7 @@ function renderAnalytics() {
       count += p.count;
       gross += p.gross;
       profit += p.profit;
+      expensesTotal += (p.expenses || 0);
     });
     ordersForCharts = AppState.orders.filter((o) => o.estado_pago !== 'Anulado');
   } else {
@@ -4274,6 +4378,7 @@ function renderAnalytics() {
       count = activeSingleEntry.count;
       gross = activeSingleEntry.gross;
       profit = activeSingleEntry.profit;
+      expensesTotal = activeSingleEntry.expenses || 0;
       ordersForCharts = activeSingleEntry.liveValid;
       if (!ordersForCharts.length && activeSingleEntry.archive?.paymentBreakdown) {
         archivePaymentBreakdown = activeSingleEntry.archive.paymentBreakdown;
@@ -4282,11 +4387,19 @@ function renderAnalytics() {
   }
 
   const avg = count > 0 ? gross / count : 0;
+  const netReal = profit - expensesTotal;
 
   document.getElementById('kpi-gross-sales').textContent = money(gross);
   document.getElementById('kpi-ticket-count').textContent = count;
   document.getElementById('kpi-average-ticket').textContent = money(avg);
   document.getElementById('kpi-profit-margin').textContent = money(profit);
+  const elExp = document.getElementById('kpi-expenses-total');
+  if (elExp) elExp.textContent = `-${money(expensesTotal)}`;
+  const elNet = document.getElementById('kpi-net-profit-real');
+  if (elNet) {
+    elNet.textContent = money(netReal);
+    elNet.style.color = netReal >= 0 ? 'var(--success)' : 'var(--danger)';
+  }
 
   const methods = { Efectivo: 0, 'Yape / Plin': 0, Transferencia: 0, Tarjeta: 0 };
   if (archivePaymentBreakdown) {
@@ -4542,19 +4655,25 @@ async function exportPeriodOrdersCsv(periodKey, granularity = null) {
       let totGross = 0;
       let totCost = 0;
       let totProfit = 0;
+      let totExp = 0;
+      let totNet = 0;
 
       const summaryRows = [
-        [`REPORTE DE VENTAS POR ${unitName.toUpperCase()} — DAA LOGISTICS`],
+        [`REPORTE DE VENTAS Y GASTOS POR ${unitName.toUpperCase()} — DAA LOGISTICS`],
         ['Generado:', new Date().toLocaleString('es-PE')],
         [],
-        [unitName, 'Respaldo Nube', 'Tickets Vendidos', 'Total Vendido (S/)', 'Costo Total (S/)', 'Ganancia Neta (S/)'],
+        [unitName, 'Respaldo Nube', 'Tickets Vendidos', 'Total Vendido (S/)', 'Costo Total (S/)', 'Ganancia Ventas (S/)', 'Gastos Día (S/)', 'Ganancia Neta Real (S/)'],
       ];
 
       periodList.forEach((p) => {
+        const exp = p.expenses || 0;
+        const net = p.profit - exp;
         totTickets += p.count;
         totGross += p.gross;
         totCost += p.cost;
         totProfit += p.profit;
+        totExp += exp;
+        totNet += net;
         summaryRows.push([
           p.periodLabel,
           p.isArchived ? 'Guardado en Nube' : 'Sin guardar',
@@ -4562,11 +4681,22 @@ async function exportPeriodOrdersCsv(periodKey, granularity = null) {
           xlMoney(p.gross),
           xlMoney(p.cost),
           xlMoney(p.profit),
+          xlMoney(exp),
+          xlMoney(net),
         ]);
       });
 
       summaryRows.push([]);
-      summaryRows.push(['TOTAL ACUMULADO', '', xlInt(totTickets), xlMoney(totGross), xlMoney(totCost), xlMoney(totProfit)]);
+      summaryRows.push(['TOTAL ACUMULADO', '', xlInt(totTickets), xlMoney(totGross), xlMoney(totCost), xlMoney(totProfit), xlMoney(totExp), xlMoney(totNet)]);
+
+      const expRows = [
+        ['GASTOS DIARIOS (FLETE, VIÁTICOS Y OTROS) — DAA LOGISTICS'],
+        [],
+        ['Fecha', 'Tipo de Gasto', 'Detalle / Motivo', 'Registrado Por', 'Monto (S/)'],
+        ...(AppState.expenses || []).map((e) => [e.expenseDate || '', e.category || 'Viáticos', e.description || '-', e.createdBy || '', xlMoney(e.amount)]),
+        [],
+        ['TOTAL GASTOS', '', '', '', xlMoney(totExp)],
+      ];
 
       const orderSheets = buildOrdersWorkbookSheets(
         AppState.orders,
@@ -4579,7 +4709,7 @@ async function exportPeriodOrdersCsv(periodKey, granularity = null) {
 
       await downloadExcelWorkbook(
         `Ventas_Por_${unitName}_DaaLogistics_${getTodayDateKey()}`,
-        [{ name: `Resumen por ${unitName}`, rows: summaryRows }, ...orderSheets]
+        [{ name: `Resumen por ${unitName}`, rows: summaryRows }, ...orderSheets, { name: 'Gastos Flete y Viaticos', rows: expRows }]
       );
       return;
     }
@@ -4604,9 +4734,10 @@ async function exportPeriodOrdersCsv(periodKey, granularity = null) {
     } catch {}
   }
 
+  const periodExpenses = (AppState.expenses || []).filter((e) => getExpensePeriodKey(e, pkGran) === periodKey);
   const label = formatPeriodLabel(periodKey, pkGran);
-  if (!list.length) {
-    showToast(`No hay ventas registradas en ${label}`);
+  if (!list.length && !periodExpenses.length) {
+    showToast(`No hay ventas ni gastos registrados en ${label}`);
     return;
   }
 
@@ -4614,6 +4745,20 @@ async function exportPeriodOrdersCsv(periodKey, granularity = null) {
     list,
     `VENTAS Y GANANCIA POR TICKET — ${label.toUpperCase()}`
   );
+  if (periodExpenses.length) {
+    const sumExp = periodExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    sheets.push({
+      name: 'Gastos del Periodo',
+      rows: [
+        [`GASTOS (FLETE, VIÁTICOS Y OTROS) — ${label.toUpperCase()}`],
+        [],
+        ['Fecha', 'Tipo de Gasto', 'Detalle / Motivo', 'Registrado Por', 'Monto (S/)'],
+        ...periodExpenses.map((e) => [e.expenseDate || '', e.category || 'Viáticos', e.description || '-', e.createdBy || '', xlMoney(e.amount)]),
+        [],
+        ['TOTAL GASTOS', '', '', '', xlMoney(sumExp)],
+      ],
+    });
+  }
   const safeLabel = label.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+/g, '_').replace(/^_|_$/g, '');
   await downloadExcelWorkbook(`Historial_Ventas_${safeLabel}`, sheets);
 }
@@ -4917,16 +5062,22 @@ async function exportAnalyticsCsv() {
     let tGross = 0;
     let tCost = 0;
     let tProf = 0;
+    let tExp = 0;
+    let tNet = 0;
     const rows = [
-      [`RESUMEN DE VENTAS POR ${uName.toUpperCase()} — DAA LOGISTICS`],
+      [`RESUMEN DE VENTAS Y GASTOS POR ${uName.toUpperCase()} — DAA LOGISTICS`],
       [],
-      [uName, 'Respaldo Nube', 'Tickets Vendidos', 'Total Vendido (S/)', 'Costo Total (S/)', 'Ganancia Neta (S/)'],
+      [uName, 'Respaldo Nube', 'Tickets Vendidos', 'Total Vendido (S/)', 'Costo Total (S/)', 'Ganancia Ventas (S/)', 'Gastos Día (S/)', 'Ganancia Neta Real (S/)'],
     ];
     list.forEach((p) => {
+      const exp = p.expenses || 0;
+      const net = p.profit - exp;
       tCount += p.count;
       tGross += p.gross;
       tCost += p.cost;
       tProf += p.profit;
+      tExp += exp;
+      tNet += net;
       rows.push([
         p.periodLabel,
         p.isArchived ? 'Guardado en Nube' : 'Sin guardar',
@@ -4934,12 +5085,33 @@ async function exportAnalyticsCsv() {
         xlMoney(p.gross),
         xlMoney(p.cost),
         xlMoney(p.profit),
+        xlMoney(exp),
+        xlMoney(net),
       ]);
     });
     rows.push([]);
-    rows.push(['TOTAL ACUMULADO', '', xlInt(tCount), xlMoney(tGross), xlMoney(tCost), xlMoney(tProf)]);
+    rows.push(['TOTAL ACUMULADO', '', xlInt(tCount), xlMoney(tGross), xlMoney(tCost), xlMoney(tProf), xlMoney(tExp), xlMoney(tNet)]);
     return { name: sheetTitle, rows };
   };
+
+  const expRows = [
+    ['GASTOS DIARIOS (FLETE, VIÁTICOS, COMBUSTIBLE) — DAA LOGISTICS'],
+    [],
+    ['Fecha', 'Tipo de Gasto', 'Detalle / Motivo', 'Registrado Por', 'Monto (S/)'],
+  ];
+  let sumAllExp = 0;
+  (AppState.expenses || []).forEach((e) => {
+    sumAllExp += Number(e.amount) || 0;
+    expRows.push([
+      e.expenseDate || '',
+      e.category || 'Viáticos',
+      e.description || '-',
+      e.createdBy || '',
+      xlMoney(e.amount),
+    ]);
+  });
+  expRows.push([]);
+  expRows.push(['TOTAL GASTOS', '', '', '', xlMoney(sumAllExp)]);
 
   const sheets = [
     { name: 'Ganancia Stock Actual', rows: stockSheetRows },
@@ -4947,6 +5119,7 @@ async function exportAnalyticsCsv() {
     buildPeriodSheet('week', 'Ventas por Semana'),
     buildPeriodSheet('month', 'Ventas por Mes'),
     buildPeriodSheet('year', 'Ventas por Ano'),
+    { name: 'Gastos Flete y Viaticos', rows: expRows },
   ];
 
   await downloadExcelWorkbook(`Analiticas_DaaLogistics_${getTodayDateKey()}`, sheets);
@@ -5749,6 +5922,51 @@ function bindEvents() {
   document.getElementById('stock-profit-mode-select')?.addEventListener('change', (e) => {
     AppState.stockProfitMode = e.target.value || 'actual';
     renderStockProfitAnalytics();
+  });
+
+  // Formulario de Gastos por Día (Flete, Viáticos, Combustible, Otros)
+  document.getElementById('analytics-expense-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const expenseDate = document.getElementById('expense-date')?.value || getTodayDateKey();
+    const category = document.getElementById('expense-category')?.value || 'Viáticos';
+    const amount = parseFloat(document.getElementById('expense-amount')?.value) || 0;
+    const description = (document.getElementById('expense-desc')?.value || '').trim();
+    if (amount <= 0) {
+      showToast('Ingresa un monto mayor a S/ 0.00');
+      return;
+    }
+    const btn = document.getElementById('btn-add-expense');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await DataService.posAction({
+        action: 'save_expense',
+        expenseDate,
+        category,
+        description,
+        amount,
+      });
+      if (res.offline) {
+        if (!Array.isArray(AppState.expenses)) AppState.expenses = [];
+        AppState.expenses.unshift({
+          id: 'exp_' + Date.now(),
+          expenseDate,
+          category,
+          description,
+          amount,
+          createdBy: AppState.session?.nombre || 'BILO',
+          createdAt: new Date().toISOString(),
+        });
+        savePosCache();
+      }
+      document.getElementById('expense-amount').value = '';
+      document.getElementById('expense-desc').value = '';
+      renderAnalytics();
+      showToast(`💸 Gasto de ${money(amount)} (${category}) registrado`);
+    } catch (err) {
+      alert('No se pudo guardar el gasto: ' + err.message);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   });
 
   // Configuración

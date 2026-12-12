@@ -60,6 +60,17 @@ const POS_DDL = [
     "saved_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "pos_monthly_archives_pkey" PRIMARY KEY ("month_key")
   )`,
+  `CREATE TABLE IF NOT EXISTS "pos_expenses" (
+    "id" SERIAL NOT NULL,
+    "expense_date" TEXT NOT NULL,
+    "category" TEXT NOT NULL DEFAULT 'Viáticos',
+    "description" TEXT NOT NULL DEFAULT '',
+    "amount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "created_by" TEXT NOT NULL DEFAULT '',
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "pos_expenses_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "pos_expenses_date_idx" ON "pos_expenses"("expense_date" DESC)`,
 ];
 
 let posTablesReady = null;
@@ -630,7 +641,7 @@ async function saveMonthlyArchive(body, session) {
 }
 
 async function loadState(session) {
-  const [openRows, historyRows, discountRows, settingRows, archiveRows] = await Promise.all([
+  const [openRows, historyRows, discountRows, settingRows, archiveRows, expenseRows] = await Promise.all([
     prisma.$queryRaw`
       SELECT * FROM pos_shifts
       WHERE status = 'open'
@@ -653,6 +664,11 @@ async function loadState(session) {
       SELECT month_key, month_label, orders_count, gross_sales, total_cost, net_profit, payment_breakdown, saved_by, saved_at
       FROM pos_monthly_archives
       ORDER BY month_key DESC`,
+    prisma.$queryRaw`
+      SELECT id, expense_date, category, description, amount, created_by, created_at
+      FROM pos_expenses
+      ORDER BY expense_date DESC, id DESC
+      LIMIT 500`,
   ]);
 
   return {
@@ -677,6 +693,15 @@ async function loadState(session) {
       paymentBreakdown: a.payment_breakdown || {},
       savedBy: a.saved_by || '',
       savedAt: a.saved_at,
+    })),
+    expenses: expenseRows.map((e) => ({
+      id: e.id,
+      expenseDate: e.expense_date,
+      category: e.category || 'Viáticos',
+      description: e.description || '',
+      amount: Number(e.amount) || 0,
+      createdBy: e.created_by || '',
+      createdAt: e.created_at,
     })),
   };
 }
@@ -949,6 +974,31 @@ export async function POST(request) {
       const idNum = parseInt(body.id, 10);
       if (Number.isFinite(idNum)) {
         await prisma.$executeRaw`DELETE FROM pos_discounts WHERE id = ${idNum}`;
+      }
+      return NextResponse.json({ success: true, ...(await loadState(session)) });
+    }
+
+    if (action === 'save_expense') {
+      const expenseDate = String(body.expenseDate || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) {
+        return NextResponse.json({ error: 'Fecha de gasto inválida (use YYYY-MM-DD).' }, { status: 400 });
+      }
+      const category = String(body.category || 'Viáticos').trim().slice(0, 60) || 'Viáticos';
+      const description = String(body.description || '').trim().slice(0, 180);
+      const amount = Number((Math.max(0, num(body.amount))).toFixed(2));
+      if (amount <= 0) {
+        return NextResponse.json({ error: 'El monto del gasto debe ser mayor a S/ 0.00.' }, { status: 400 });
+      }
+      await prisma.$executeRaw`
+        INSERT INTO pos_expenses (expense_date, category, description, amount, created_by)
+        VALUES (${expenseDate}, ${category}, ${description}, ${amount}, ${session.nombre})`;
+      return NextResponse.json({ success: true, ...(await loadState(session)) });
+    }
+
+    if (action === 'delete_expense') {
+      const idNum = parseInt(body.id, 10);
+      if (Number.isFinite(idNum)) {
+        await prisma.$executeRaw`DELETE FROM pos_expenses WHERE id = ${idNum}`;
       }
       return NextResponse.json({ success: true, ...(await loadState(session)) });
     }
