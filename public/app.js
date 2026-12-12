@@ -1,5 +1,5 @@
 /**
- * app.js — DA LOGISTICS / bilo-pos (Interfaz Táctil estilo Loyverse POS)
+ * app.js — DAA LOGISTICS / bilo-pos (Interfaz Táctil estilo Loyverse POS)
  * Mantiene compatibilidad total con StoreData (Neon PostgreSQL), entregas.html,
  * preventa.html, autenticación actual y archivos offline (.json).
  */
@@ -394,7 +394,7 @@ const SYNC_QUEUE_KEY = 'bilo_pos_sync_queue_v2';
 
 const DEFAULT_SETTINGS = {
   printerWidth: '80mm',
-  businessName: 'DA LOGISTICS',
+  businessName: 'DAA LOGISTICS',
   businessSubtitle: 'Distribuidora de Cigarros',
   receiptFooter: '¡Gracias por su preferencia!',
   autoPrint: false,
@@ -1084,7 +1084,7 @@ function recalculateCartPricesForClient() {
 // 4. NAVEGACIÓN (DRAWER + VISTAS + MODALES)
 // =========================================================================
 const VIEW_META = {
-  'pos-view': { title: 'Ventas (POS)', sub: 'DA LOGISTICS · Catálogo táctil' },
+  'pos-view': { title: 'Ventas (POS)', sub: 'DAA LOGISTICS · Catálogo táctil' },
   'receipts-view': { title: 'Recibos / Historial', sub: 'Tickets emitidos, guardados y anulaciones' },
   'shift-view': { title: 'Turno / Caja', sub: 'Apertura, movimientos de efectivo y arqueo' },
   'items-view': { title: 'Artículos y Descuentos', sub: 'Cigarros, precios por presentación y descuentos' },
@@ -2338,7 +2338,7 @@ function buildCreditWhatsappMessage(o) {
   const saldo = Math.max(0, Number(o.saldo_pendiente) || 0);
   const hora = o.credito_hora ? `\n⏰ Hora acordada de pago: *${o.credito_hora}*${o.credito_fecha && o.credito_fecha !== getTodayDateKey() ? ` del ${o.credito_fecha.split('-').reverse().join('/')}` : ''}` : '';
 
-  return `Hola *${o.cliente || 'estimado cliente'}* 👋, le saluda *${s.businessName || 'DA LOGISTICS'}*.\n\n` +
+  return `Hola *${o.cliente || 'estimado cliente'}* 👋, le saluda *${s.businessName || 'DAA LOGISTICS'}*.\n\n` +
     `Le recordamos amablemente que tiene un saldo pendiente por su compra:\n\n` +
     `🧾 Pedido: *${o.folio || o.id}*\n📅 Fecha: ${o.fecha || ''}\n\n${items}\n\n` +
     `Total compra: ${money(o.total)}\nPagado: ${money(pagado)}\n` +
@@ -2484,7 +2484,7 @@ function checkCreditAlarms() {
     showToast(msg);
     try {
       if ('Notification' in window && Notification.permission === 'granted') {
-        const n = new Notification('DA LOGISTICS — Cobro pendiente', { body: msg, icon: '/logo.png' });
+        const n = new Notification('DAA LOGISTICS — Cobro pendiente', { body: msg, icon: '/logo.png' });
         n.onclick = () => { window.focus(); goToCreditsInReceipts(o.id); };
       }
     } catch {}
@@ -4338,7 +4338,7 @@ function renderSettingsForm() {
   document.querySelector('input[name="printer-width"][value="80mm"]').checked = !is58;
   document.getElementById('opt-58mm').classList.toggle('active', is58);
   document.getElementById('opt-80mm').classList.toggle('active', !is58);
-  document.getElementById('set-business-name').value = s.businessName || 'DA LOGISTICS';
+  document.getElementById('set-business-name').value = s.businessName || 'DAA LOGISTICS';
   document.getElementById('set-business-sub').value = s.businessSubtitle || '';
   document.getElementById('set-receipt-footer').value = s.receiptFooter || '';
   document.getElementById('set-auto-print').checked = Boolean(s.autoPrint);
@@ -4544,7 +4544,7 @@ async function exportPeriodOrdersCsv(periodKey, granularity = null) {
       let totProfit = 0;
 
       const summaryRows = [
-        [`REPORTE DE VENTAS POR ${unitName.toUpperCase()} — DA LOGISTICS`],
+        [`REPORTE DE VENTAS POR ${unitName.toUpperCase()} — DAA LOGISTICS`],
         ['Generado:', new Date().toLocaleString('es-PE')],
         [],
         [unitName, 'Respaldo Nube', 'Tickets Vendidos', 'Total Vendido (S/)', 'Costo Total (S/)', 'Ganancia Neta (S/)'],
@@ -4570,7 +4570,7 @@ async function exportPeriodOrdersCsv(periodKey, granularity = null) {
 
       const orderSheets = buildOrdersWorkbookSheets(
         AppState.orders,
-        `HISTORIAL DE TICKETS AGRUPADOS POR ${unitName.toUpperCase()} — DA LOGISTICS`,
+        `HISTORIAL DE TICKETS AGRUPADOS POR ${unitName.toUpperCase()} — DAA LOGISTICS`,
         {
           label: unitName,
           getVal: (o) => formatPeriodLabel(getOrderPeriodKey(o, activeGran), activeGran),
@@ -4578,7 +4578,7 @@ async function exportPeriodOrdersCsv(periodKey, granularity = null) {
       );
 
       await downloadExcelWorkbook(
-        `Ventas_Por_${unitName}_DaLogistics_${getTodayDateKey()}`,
+        `Ventas_Por_${unitName}_DaaLogistics_${getTodayDateKey()}`,
         [{ name: `Resumen por ${unitName}`, rows: summaryRows }, ...orderSheets]
       );
       return;
@@ -4634,20 +4634,20 @@ async function exportAllOrdersCsv() {
   }
   const sheets = buildOrdersWorkbookSheets(
     AppState.orders,
-    'HISTORIAL COMPLETO DE VENTAS — DA LOGISTICS',
+    'HISTORIAL COMPLETO DE VENTAS — DAA LOGISTICS',
     {
       label: 'Mes',
       getVal: (o) => formatMonthLabel(getOrderMonthKey(o)),
     }
   );
-  await downloadExcelWorkbook(`Historial_Ventas_DaLogistics_${getTodayDateKey()}`, sheets);
+  await downloadExcelWorkbook(`Historial_Ventas_DaaLogistics_${getTodayDateKey()}`, sheets);
 }
 
 async function exportSingleOrderCsv(order) {
   if (!order) return;
   const fin = calculateOrderFinancials(order);
   const rows = [
-    ['COMPROBANTE / PEDIDO — DA LOGISTICS'],
+    ['COMPROBANTE / PEDIDO — DAA LOGISTICS'],
     ['Folio:', order.folio || order.id, 'Fecha:', order.fecha || ''],
     ['Cliente:', order.cliente || 'Cliente General', 'Teléfono:', order.telefono || '-'],
     ['Operación:', order.tipo_operacion || 'Venta Directa', 'Método Pago:', order.metodo || 'Efectivo'],
@@ -4685,13 +4685,13 @@ async function exportSingleOrderCsv(order) {
 
 async function exportProviderOrderCsv() {
   const lowRows = [
-    ['HOJA DE PEDIDO A PROVEEDORES (BAJO STOCK / AGOTADOS) — DA LOGISTICS'],
+    ['HOJA DE PEDIDO A PROVEEDORES (BAJO STOCK / AGOTADOS) — DAA LOGISTICS'],
     ['Fecha:', new Date().toLocaleString('es-PE')],
     [],
     ['Producto', 'Tipo', 'Marca', 'Categoría', 'Stock Disponible', 'Unidades Base', 'Costo Caja / Cartón (S/)', 'Estado'],
   ];
   const allRows = [
-    ['INVENTARIO COMPLETO DE STOCK — DA LOGISTICS'],
+    ['INVENTARIO COMPLETO DE STOCK — DAA LOGISTICS'],
     ['Producto', 'Tipo', 'Marca', 'Categoría', 'Stock Disponible', 'Unidades Base', 'Costo Caja / Cartón (S/)', 'Estado'],
   ];
 
@@ -4734,7 +4734,7 @@ async function exportCatalogExcel() {
     return;
   }
   const rows = [
-    ['CATÁLOGO E INVENTARIO DE PRODUCTOS — DA LOGISTICS'],
+    ['CATÁLOGO E INVENTARIO DE PRODUCTOS — DAA LOGISTICS'],
     ['Exportado:', new Date().toLocaleString('es-PE')],
     [],
     [
@@ -4765,7 +4765,7 @@ async function exportCatalogExcel() {
     ]);
   });
 
-  await downloadExcelWorkbook(`Catalogo_Productos_DaLogistics_${getTodayDateKey()}`, [
+  await downloadExcelWorkbook(`Catalogo_Productos_DaaLogistics_${getTodayDateKey()}`, [
     { name: 'Catálogo Productos', rows },
   ]);
 }
@@ -4781,7 +4781,7 @@ async function exportShiftsExcel() {
   }
 
   const rows = [
-    ['HISTORIAL DE TURNOS Y ARQUEOS DE CAJA — DA LOGISTICS'],
+    ['HISTORIAL DE TURNOS Y ARQUEOS DE CAJA — DAA LOGISTICS'],
     ['Exportado:', new Date().toLocaleString('es-PE')],
     [],
     [
@@ -4814,7 +4814,7 @@ async function exportShiftsExcel() {
     ]);
   });
 
-  await downloadExcelWorkbook(`Turnos_Caja_DaLogistics_${getTodayDateKey()}`, [
+  await downloadExcelWorkbook(`Turnos_Caja_DaaLogistics_${getTodayDateKey()}`, [
     { name: 'Turnos y Arqueos', rows },
   ]);
 }
@@ -4858,7 +4858,7 @@ async function exportClientsCsv() {
   if (specialRows.length > 1) {
     sheets.push({ name: 'Tarifas Especiales', rows: specialRows });
   }
-  await downloadExcelWorkbook(`Clientes_DaLogistics_${getTodayDateKey()}`, sheets);
+  await downloadExcelWorkbook(`Clientes_DaaLogistics_${getTodayDateKey()}`, sheets);
 }
 
 async function exportAnalyticsCsv() {
@@ -4898,7 +4898,7 @@ async function exportAnalyticsCsv() {
   const totalRoi = totStockCost > 0 ? (totStockProf / totStockCost) * 100 : 0;
 
   const stockSheetRows = [
-    ['GANANCIA PROYECTADA CON TU STOCK ACTUAL — DA LOGISTICS'],
+    ['GANANCIA PROYECTADA CON TU STOCK ACTUAL — DAA LOGISTICS'],
     ['Generado:', new Date().toLocaleString('es-PE'), 'Modo Valuación:', mode.toUpperCase()],
     [],
     ['Capital Invertido (Costo Stock S/)', 'Venta Total Estimada (S/)', 'Ganancia Neta con tu Stock (S/)', 'Rentabilidad sobre Costo'],
@@ -4918,7 +4918,7 @@ async function exportAnalyticsCsv() {
     let tCost = 0;
     let tProf = 0;
     const rows = [
-      [`RESUMEN DE VENTAS POR ${uName.toUpperCase()} — DA LOGISTICS`],
+      [`RESUMEN DE VENTAS POR ${uName.toUpperCase()} — DAA LOGISTICS`],
       [],
       [uName, 'Respaldo Nube', 'Tickets Vendidos', 'Total Vendido (S/)', 'Costo Total (S/)', 'Ganancia Neta (S/)'],
     ];
@@ -4949,7 +4949,7 @@ async function exportAnalyticsCsv() {
     buildPeriodSheet('year', 'Ventas por Ano'),
   ];
 
-  await downloadExcelWorkbook(`Analiticas_DaLogistics_${getTodayDateKey()}`, sheets);
+  await downloadExcelWorkbook(`Analiticas_DaaLogistics_${getTodayDateKey()}`, sheets);
 }
 
 async function downloadOfflinePOS() {
@@ -5546,7 +5546,7 @@ function bindEvents() {
   document.getElementById('btn-export-catalog-excel')?.addEventListener('click', exportCatalogExcel);
   document.getElementById('btn-download-order-sheet')?.addEventListener('click', exportProviderOrderCsv);
   document.getElementById('btn-export-inventory')?.addEventListener('click', () => {
-    downloadFile(`Inventario_DaLogistics_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({
+    downloadFile(`Inventario_DaaLogistics_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({
       products: AppState.products,
       orders: AppState.orders,
       exportDate: new Date().toISOString(),
@@ -5766,7 +5766,7 @@ function bindEvents() {
     const payload = {
       action: 'save_settings',
       printerWidth,
-      businessName: document.getElementById('set-business-name').value.trim() || 'DA LOGISTICS',
+      businessName: document.getElementById('set-business-name').value.trim() || 'DAA LOGISTICS',
       businessSubtitle: document.getElementById('set-business-sub').value.trim(),
       receiptFooter: document.getElementById('set-receipt-footer').value.trim(),
       autoPrint: document.getElementById('set-auto-print').checked,

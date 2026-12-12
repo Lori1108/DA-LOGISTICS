@@ -37,7 +37,7 @@ const POS_DDL = [
   `CREATE TABLE IF NOT EXISTS "pos_settings" (
     "id" INTEGER NOT NULL DEFAULT 1,
     "printer_width" TEXT NOT NULL DEFAULT '80mm',
-    "business_name" TEXT NOT NULL DEFAULT 'DA LOGISTICS',
+    "business_name" TEXT NOT NULL DEFAULT 'DAA LOGISTICS',
     "business_subtitle" TEXT NOT NULL DEFAULT 'Distribuidora de Cigarros',
     "receipt_footer" TEXT NOT NULL DEFAULT '¡Gracias por su preferencia!',
     "auto_print" BOOLEAN NOT NULL DEFAULT false,
@@ -45,7 +45,7 @@ const POS_DDL = [
     CONSTRAINT "pos_settings_pkey" PRIMARY KEY ("id")
   )`,
   `INSERT INTO "pos_settings" ("id", "printer_width", "business_name", "business_subtitle", "receipt_footer", "auto_print")
-   VALUES (1, '80mm', 'DA LOGISTICS', 'Distribuidora de Cigarros', '¡Gracias por su preferencia!', false)
+   VALUES (1, '80mm', 'DAA LOGISTICS', 'Distribuidora de Cigarros', '¡Gracias por su preferencia!', false)
    ON CONFLICT ("id") DO NOTHING`,
   `CREATE TABLE IF NOT EXISTS "pos_monthly_archives" (
     "month_key" TEXT NOT NULL,
@@ -141,7 +141,7 @@ function mapSettings(r) {
   if (!r) {
     return {
       printerWidth: '80mm',
-      businessName: 'DA LOGISTICS',
+      businessName: 'DAA LOGISTICS',
       businessSubtitle: 'Distribuidora de Cigarros',
       receiptFooter: '¡Gracias por su preferencia!',
       autoPrint: false,
@@ -149,7 +149,7 @@ function mapSettings(r) {
   }
   return {
     printerWidth: r.printer_width || '80mm',
-    businessName: r.business_name || 'DA LOGISTICS',
+    businessName: r.business_name || 'DAA LOGISTICS',
     businessSubtitle: r.business_subtitle || 'Distribuidora de Cigarros',
     receiptFooter: r.receipt_footer || '¡Gracias por su preferencia!',
     autoPrint: Boolean(r.auto_print),
@@ -955,7 +955,7 @@ export async function POST(request) {
 
     if (action === 'save_settings') {
       const printerWidth = body.printerWidth === '58mm' ? '58mm' : '80mm';
-      const businessName = String(body.businessName || 'DA LOGISTICS').trim().slice(0, 80);
+      const businessName = String(body.businessName || 'DAA LOGISTICS').trim().slice(0, 80);
       const businessSubtitle = String(body.businessSubtitle || '').trim().slice(0, 120);
       const receiptFooter = String(body.receiptFooter || '').trim().slice(0, 200);
       const autoPrint = Boolean(body.autoPrint);
