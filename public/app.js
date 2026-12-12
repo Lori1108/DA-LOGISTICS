@@ -429,8 +429,10 @@ const AppState = {
   tierModalPres: 'cajetilla',
   lineEditIndex: -1,
   checkoutMethod: 'Efectivo',
+  checkoutHasCredit: false,
   lastReceiptOrder: null,
   pricingClientId: null,
+  notifiedCreditAlarms: {},
 
   // Recibos / Historial
   receiptsFilter: 'all',
@@ -571,14 +573,25 @@ function applyOrderLocally(order) {
   }
   adjustStockForOrderItems(order.items, -1);
 
-  const prevPaid = prev ? (prev.estado_pago || 'Pagado') === 'Pagado' : false;
-  if (order.estado_pago === 'Pagado' && !prevPaid && AppState.activeShift) {
+  const getPaidAmtLocal = (o) => {
+    if (!o || o.estado_pago === 'Pendiente' || o.estado_pago === 'Anulado') return 0;
+    if (o.estado_pago === 'Crédito' || o.es_credito) {
+      return Math.max(0, Number(o.monto_pagado ?? (Number(o.total || 0) - Number(o.saldo_pendiente || 0))) || 0);
+    }
+    return Math.max(0, Number(o.total) || 0);
+  };
+
+  const prevPaidAmt = getPaidAmtLocal(prev);
+  const nowPaidAmt = getPaidAmtLocal(order);
+  const deltaPaid = Number((nowPaidAmt - prevPaidAmt).toFixed(2));
+
+  if (deltaPaid > 0.004 && AppState.activeShift) {
     const sh = AppState.activeShift;
     const m = String(order.metodo).toLowerCase();
-    if (m.includes('yape') || m.includes('plin')) sh.salesYapePlin += order.total;
-    else if (m.includes('transfer')) sh.salesTransfer += order.total;
-    else if (m.includes('tarj')) sh.salesCard += order.total;
-    else { sh.salesCash += order.total; sh.expectedCash += order.total; }
+    if (m.includes('yape') || m.includes('plin')) sh.salesYapePlin += deltaPaid;
+    else if (m.includes('transfer')) sh.salesTransfer += deltaPaid;
+    else if (m.includes('tarj')) sh.salesCard += deltaPaid;
+    else { sh.salesCash += deltaPaid; sh.expectedCash += deltaPaid; }
     sh.salesCount += 1;
     order.turno_id = sh.id;
     savePosCache();
@@ -595,15 +608,17 @@ function applyVoidLocally(orderId) {
   const order = AppState.orders.find((o) => o.id === orderId);
   if (!order || order.estado_pago === 'Anulado') return order;
   if (order.stockDeducted !== false) adjustStockForOrderItems(order.items, +1);
-  const wasPaid = (order.estado_pago || 'Pagado') === 'Pagado';
+  const paidAmt = (order.estado_pago === 'Crédito' || order.es_credito)
+    ? Math.max(0, Number(order.monto_pagado ?? (Number(order.total || 0) - Number(order.saldo_pendiente || 0))) || 0)
+    : ((order.estado_pago || 'Pagado') === 'Pagado' ? (Number(order.total) || 0) : 0);
   const sh = AppState.activeShift;
-  if (wasPaid && sh && order.turno_id && String(order.turno_id) === String(sh.id)) {
+  if (paidAmt > 0.004 && sh && order.turno_id && String(order.turno_id) === String(sh.id)) {
     const m = String(order.metodo).toLowerCase();
-    if (m.includes('yape') || m.includes('plin')) sh.salesYapePlin = Math.max(0, sh.salesYapePlin - order.total);
-    else if (m.includes('transfer')) sh.salesTransfer = Math.max(0, sh.salesTransfer - order.total);
-    else if (m.includes('tarj')) sh.salesCard = Math.max(0, sh.salesCard - order.total);
-    else { sh.salesCash = Math.max(0, sh.salesCash - order.total); sh.expectedCash -= order.total; }
-    sh.refundsTotal = (sh.refundsTotal || 0) + order.total;
+    if (m.includes('yape') || m.includes('plin')) sh.salesYapePlin = Math.max(0, sh.salesYapePlin - paidAmt);
+    else if (m.includes('transfer')) sh.salesTransfer = Math.max(0, sh.salesTransfer - paidAmt);
+    else if (m.includes('tarj')) sh.salesCard = Math.max(0, sh.salesCard - paidAmt);
+    else { sh.salesCash = Math.max(0, sh.salesCash - paidAmt); sh.expectedCash -= paidAmt; }
+    sh.refundsTotal = (sh.refundsTotal || 0) + paidAmt;
     savePosCache();
   }
   order.estado_pago = 'Anulado';
@@ -765,6 +780,64 @@ const DataService = {
     }
   },
 
+  async payCredit(orderId, amount, metodo) {
+    const applyPayLocally = () => {
+      const ord = AppState.orders.find((o) => String(o.id) === String(orderId));
+      if (!ord) return null;
+      const tot = Math.max(0, Number(ord.total) || 0);
+      const currSaldo = Math.max(0, Number(ord.saldo_pendiente) || 0);
+      const abono = Number(Math.min(currSaldo, Math.max(0.01, Number(amount) || 0)).toFixed(2));
+      const nuevoSaldo = Number(Math.max(0, currSaldo - abono).toFixed(2));
+      const complete = nuevoSaldo <= 0.004;
+
+      ord.es_credito = true;
+      ord.saldo_pendiente = complete ? 0 : nuevoSaldo;
+      ord.monto_pagado = complete ? tot : Number((tot - nuevoSaldo).toFixed(2));
+      ord.estado_pago = complete ? 'Pagado' : 'Crédito';
+      if (!Array.isArray(ord.pagos_credito)) ord.pagos_credito = [];
+      ord.pagos_credito.push({
+        id: 'ab_' + Date.now(),
+        monto: abono,
+        metodo,
+        cobradoPor: AppState.session?.nombre || 'BILO',
+        fecha: new Date().toLocaleString('es-PE'),
+      });
+      if (AppState.activeShift && abono > 0) {
+        const sh = AppState.activeShift;
+        const m = String(metodo || 'Efectivo').toLowerCase();
+        if (m.includes('yape') || m.includes('plin')) sh.salesYapePlin += abono;
+        else if (m.includes('transfer')) sh.salesTransfer += abono;
+        else if (m.includes('tarj')) sh.salesCard += abono;
+        else { sh.salesCash += abono; sh.expectedCash += abono; }
+        savePosCache();
+      }
+      saveStoreCache();
+      return ord;
+    };
+
+    const queued = readQueue().some((i) => i.kind === 'commit_order' || i.kind === 'void_order' || i.kind === 'pay_credit');
+    if (!navigator.onLine || queued) {
+      const local = applyPayLocally();
+      enqueueSync('pay_credit', { id: orderId, amount, metodo });
+      return { order: local, offline: true };
+    }
+    try {
+      const data = await postPos({ action: 'pay_credit', id: orderId, amount, metodo });
+      mergeServerOrderResult(data);
+      AppState.isOnline = true;
+      updateConnectionBadge();
+      return { order: data.order, offline: false };
+    } catch (err) {
+      if (isNetworkError(err) || (err.status && err.status >= 500)) {
+        const local = applyPayLocally();
+        AppState.isOnline = false;
+        enqueueSync('pay_credit', { id: orderId, amount, metodo });
+        return { order: local, offline: true };
+      }
+      throw err;
+    }
+  },
+
   async bulkDeleteOrders(ids, restoreStock) {
     const cleanIds = [...new Set((ids || []).map((x) => String(x)).filter(Boolean))];
     if (!cleanIds.length) return { deletedCount: 0, offline: false };
@@ -866,6 +939,8 @@ const DataService = {
             await postPos({ action: 'commit_order', order: item.payload });
           } else if (item.kind === 'void_order') {
             await postPos({ action: 'void_order', id: item.payload.id });
+          } else if (item.kind === 'pay_credit') {
+            await postPos({ action: 'pay_credit', id: item.payload.id, amount: item.payload.amount, metodo: item.payload.metodo });
           } else if (item.kind === 'bulk_delete_orders') {
             await postPos({ action: 'bulk_delete_orders', ids: item.payload.ids, restoreStock: item.payload.restoreStock });
           } else if (item.kind === 'pos_action') {
@@ -908,6 +983,7 @@ function refreshAllViews() {
   renderBrandsStrip();
   renderPosGrid();
   renderTicket();
+  renderCreditsNotification();
   if (AppState.currentView === 'receipts-view') { renderReceiptsTable(); renderReceiptDetail(); }
   if (AppState.currentView === 'shift-view') renderShiftView();
   if (AppState.currentView === 'items-view') { renderCatalogTable(); renderDiscountsTable(); }
@@ -1048,6 +1124,7 @@ function switchView(viewId) {
     renderBrandsStrip();
     renderPosGrid();
     renderTicket();
+    renderCreditsNotification();
   } else if (viewId === 'receipts-view') {
     renderReceiptsTable();
     renderReceiptDetail();
@@ -1104,15 +1181,18 @@ function updateTopbarUserAndShift() {
     if (drawerShift) drawerShift.textContent = 'Sin turno activo — abre caja';
   }
 
-  // Badge de pedidos guardados / pendientes
+  // Badge de pedidos guardados / pendientes y créditos por cobrar
   const pendingCount = AppState.orders.filter((o) => o.estado_pago === 'Pendiente').length;
+  const creditCount = typeof getPendingCreditOrders === 'function' ? getPendingCreditOrders().length : 0;
+  const totalAlerts = pendingCount + creditCount;
   const drawerBadge = document.getElementById('drawer-pending-badge');
   const savedCount = document.getElementById('saved-tickets-count');
   if (drawerBadge) {
-    drawerBadge.textContent = pendingCount;
-    drawerBadge.style.display = pendingCount > 0 ? 'inline-block' : 'none';
+    drawerBadge.textContent = totalAlerts;
+    drawerBadge.style.display = totalAlerts > 0 ? 'inline-block' : 'none';
   }
   if (savedCount) savedCount.textContent = pendingCount;
+  if (typeof renderCreditsNotification === 'function') renderCreditsNotification();
 }
 
 // =========================================================================
@@ -1811,7 +1891,7 @@ function openTicketDiscountModal() {
 // =========================================================================
 // 9. GUARDAR TICKET PENDIENTE / PREVENTA Y PANTALLA DE COBRO (CHECKOUT)
 // =========================================================================
-function buildOrderObject({ isPaid, method, cashReceived = 0, cashChange = 0 }) {
+function buildOrderObject({ isPaid, method, cashReceived = 0, cashChange = 0, credit = null }) {
   const totals = getTicketTotals();
   const now = new Date();
   const ts = now.getFullYear() +
@@ -1854,6 +1934,17 @@ function buildOrderObject({ isPaid, method, cashReceived = 0, cashChange = 0 }) 
     monto_recibido: isPaid && method === 'Efectivo' ? Number(cashReceived.toFixed(2)) : Number(totals.total.toFixed(2)),
     vuelto: isPaid && method === 'Efectivo' ? Number(cashChange.toFixed(2)) : 0,
     stockDeducted: true,
+    ...(credit && credit.amount > 0 ? {
+      es_credito: true,
+      estado_pago: 'Crédito',
+      saldo_pendiente: Number(credit.amount.toFixed(2)),
+      monto_pagado: Number(Math.max(0, totals.total - credit.amount).toFixed(2)),
+      credito_hora: credit.time || '',
+      credito_fecha: credit.date || '',
+      cliente: credit.clientName || clientName,
+      telefono: credit.phone || clientPhone,
+      pagos_credito: [],
+    } : {}),
     deliveryDate: dDate,
     deliveryTime: dTime,
     deliveryAddress: dAddr,
@@ -1930,6 +2021,113 @@ async function saveTicketAsPending() {
   }
 }
 
+function getCheckoutCreditAmount() {
+  if (!AppState.checkoutHasCredit) return 0;
+  const totals = getTicketTotals();
+  const raw = parseFloat(document.getElementById('checkout-credit-amount')?.value) || 0;
+  return Math.max(0, Math.min(totals.total, raw));
+}
+
+function getCheckoutPayNowAmount() {
+  const totals = getTicketTotals();
+  return Math.max(0, Number((totals.total - getCheckoutCreditAmount()).toFixed(2)));
+}
+
+function renderCheckoutBills() {
+  const payNow = getCheckoutPayNowAmount();
+  const billsRow = document.getElementById('checkout-bills-row');
+  const cashInput = document.getElementById('checkout-cash-received');
+  if (!billsRow || !cashInput) return;
+  const bills = [
+    { label: 'Exacto', val: payNow },
+    { label: 'S/ 20', val: 20 },
+    { label: 'S/ 50', val: 50 },
+    { label: 'S/ 100', val: 100 },
+    { label: 'S/ 200', val: 200 },
+  ];
+  if (payNow > 200) {
+    const nextRound = Math.ceil(payNow / 50) * 50;
+    bills.push({ label: `S/ ${nextRound}`, val: nextRound });
+  }
+  billsRow.innerHTML = bills.map((b, i) => `
+    <button type="button" class="bill-btn ${i === 0 ? 'active' : ''}" data-bill-val="${b.val.toFixed(2)}">${b.label}</button>`).join('');
+  cashInput.value = payNow.toFixed(2);
+  billsRow.querySelectorAll('.bill-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      billsRow.querySelectorAll('.bill-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      cashInput.value = btn.getAttribute('data-bill-val');
+      updateCheckoutChange();
+    });
+  });
+}
+
+function setCheckoutCreditMode(hasCredit) {
+  AppState.checkoutHasCredit = Boolean(hasCredit);
+  document.getElementById('btn-credit-no')?.classList.toggle('active', !hasCredit);
+  document.getElementById('btn-credit-yes')?.classList.toggle('active', hasCredit);
+  const panel = document.getElementById('checkout-credit-panel');
+  if (panel) panel.style.display = hasCredit ? 'flex' : 'none';
+
+  if (hasCredit) {
+    const amtInput = document.getElementById('checkout-credit-amount');
+    if (amtInput && !(parseFloat(amtInput.value) > 0)) {
+      amtInput.value = getTicketTotals().total.toFixed(2);
+    }
+    const timeInput = document.getElementById('checkout-credit-time');
+    if (timeInput && !timeInput.value) {
+      const d = new Date(Date.now() + 2 * 60 * 60 * 1000);
+      timeInput.value = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+    const dateInput = document.getElementById('checkout-credit-date');
+    if (dateInput && !dateInput.value) dateInput.value = getTodayDateKey();
+    setTimeout(() => amtInput?.focus(), 50);
+  }
+  updateCheckoutCreditSummary();
+}
+
+function updateCheckoutCreditSummary() {
+  const totals = getTicketTotals();
+  const credit = getCheckoutCreditAmount();
+  const payNow = getCheckoutPayNowAmount();
+
+  const payNowLbl = document.getElementById('credit-pay-now-lbl');
+  const pendLbl = document.getElementById('credit-pending-lbl');
+  if (payNowLbl) payNowLbl.textContent = money(payNow);
+  if (pendLbl) pendLbl.textContent = money(credit);
+
+  const heroLbl = document.getElementById('checkout-hero-label');
+  const heroAmt = document.getElementById('checkout-total-display');
+  const payBox = document.getElementById('checkout-payment-section');
+  const methodHeading = document.getElementById('checkout-method-heading');
+  const cashLbl = document.getElementById('checkout-cash-lbl');
+
+  if (AppState.checkoutHasCredit && credit > 0) {
+    if (heroLbl) heroLbl.textContent = `Total ${money(totals.total)} · Cobrar Ahora`;
+    if (heroAmt) heroAmt.textContent = money(payNow);
+    if (methodHeading) methodHeading.textContent = payNow > 0 ? 'Método de pago del adelanto' : 'Sin adelanto (todo a crédito)';
+    if (cashLbl) cashLbl.textContent = 'Efectivo recibido del adelanto (S/)';
+  } else {
+    if (heroLbl) heroLbl.textContent = 'Total a Cobrar';
+    if (heroAmt) heroAmt.textContent = money(totals.total);
+    if (methodHeading) methodHeading.textContent = 'Método de Pago';
+    if (cashLbl) cashLbl.textContent = 'Efectivo Recibido (S/)';
+  }
+
+  // Si todo queda a crédito, ocultar la sección de efectivo/vuelto
+  if (payBox) payBox.style.display = (AppState.checkoutHasCredit && payNow <= 0.004) ? 'none' : 'block';
+
+  const confirmBtn = document.getElementById('btn-confirm-checkout');
+  if (confirmBtn) {
+    confirmBtn.textContent = AppState.checkoutHasCredit && credit > 0
+      ? `✓ Confirmar (Crédito ${money(credit)})`
+      : '✓ Confirmar Cobro';
+  }
+
+  renderCheckoutBills();
+  updateCheckoutChange();
+}
+
 function openCheckoutModal() {
   if (!AppState.cart.length) {
     showToast('Agrega productos al ticket primero');
@@ -1938,6 +2136,7 @@ function openCheckoutModal() {
 
   const totals = getTicketTotals();
   AppState.checkoutMethod = 'Efectivo';
+  AppState.checkoutHasCredit = false;
 
   document.getElementById('checkout-total-display').textContent = money(totals.total);
   const cName = AppState.selectedClient ? AppState.selectedClient.nombre : 'Cliente General';
@@ -1947,50 +2146,37 @@ function openCheckoutModal() {
     btn.classList.toggle('active', btn.getAttribute('data-method') === 'Efectivo');
   });
 
-  // Botones rápidos de billetes
-  const billsRow = document.getElementById('checkout-bills-row');
-  const bills = [
-    { label: 'Exacto', val: totals.total },
-    { label: 'S/ 20', val: 20 },
-    { label: 'S/ 50', val: 50 },
-    { label: 'S/ 100', val: 100 },
-    { label: 'S/ 200', val: 200 },
-  ];
-  if (totals.total > 200) {
-    const nextRound = Math.ceil(totals.total / 50) * 50;
-    bills.push({ label: `S/ ${nextRound}`, val: nextRound });
-  }
-  billsRow.innerHTML = bills.map((b, i) => `
-    <button type="button" class="bill-btn ${i === 0 ? 'active' : ''}" data-bill-val="${b.val.toFixed(2)}">${b.label}</button>`).join('');
-
-  const cashInput = document.getElementById('checkout-cash-received');
-  cashInput.value = totals.total.toFixed(2);
-
-  billsRow.querySelectorAll('.bill-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      billsRow.querySelectorAll('.bill-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      cashInput.value = btn.getAttribute('data-bill-val');
-      updateCheckoutChange();
-    });
+  // Reiniciar campos de crédito y precargar datos del cliente
+  const cPhone = AppState.selectedClient?.telefono && AppState.selectedClient.telefono !== '-'
+    ? AppState.selectedClient.telefono : '';
+  const fields = {
+    'checkout-credit-amount': '',
+    'checkout-credit-time': '',
+    'checkout-credit-date': '',
+    'checkout-credit-client': AppState.selectedClient ? AppState.selectedClient.nombre : '',
+    'checkout-credit-phone': cPhone,
+  };
+  Object.entries(fields).forEach(([id, v]) => {
+    const el = document.getElementById(id);
+    if (el) el.value = v;
   });
 
   document.getElementById('checkout-cash-box').style.display = 'flex';
-  updateCheckoutChange();
+  setCheckoutCreditMode(false);
   openModal('modal-checkout');
 }
 
 function updateCheckoutChange() {
-  const totals = getTicketTotals();
+  const payNow = getCheckoutPayNowAmount();
   const received = parseFloat(document.getElementById('checkout-cash-received').value) || 0;
-  const diff = received - totals.total;
+  const diff = received - payNow;
 
   const banner = document.getElementById('checkout-change-banner');
   const lbl = document.getElementById('checkout-change-label');
   const amt = document.getElementById('checkout-change-amount');
   const confirmBtn = document.getElementById('btn-confirm-checkout');
 
-  if (AppState.checkoutMethod !== 'Efectivo') {
+  if (AppState.checkoutMethod !== 'Efectivo' || payNow <= 0.004) {
     confirmBtn.disabled = false;
     return;
   }
@@ -2012,16 +2198,42 @@ async function confirmCheckout() {
   if (!AppState.cart.length || commitInProgress) return;
   const totals = getTicketTotals();
   const method = AppState.checkoutMethod;
-  let received = totals.total;
-  let change = 0;
 
-  if (method === 'Efectivo') {
-    received = parseFloat(document.getElementById('checkout-cash-received').value) || 0;
-    if (received + 0.005 < totals.total) {
-      showToast('El efectivo recibido es menor al total');
+  let credit = null;
+  if (AppState.checkoutHasCredit) {
+    const creditAmt = getCheckoutCreditAmount();
+    const time = document.getElementById('checkout-credit-time')?.value || '';
+    const date = document.getElementById('checkout-credit-date')?.value || getTodayDateKey();
+    const clientName = (document.getElementById('checkout-credit-client')?.value || '').trim();
+    const phone = (document.getElementById('checkout-credit-phone')?.value || '').trim();
+
+    if (creditAmt <= 0) {
+      showToast('Ingresa cuánto deja a crédito');
+      document.getElementById('checkout-credit-amount')?.focus();
       return;
     }
-    change = Math.max(0, received - totals.total);
+    if (!time) {
+      showToast('Indica a qué hora vas a cobrar');
+      document.getElementById('checkout-credit-time')?.focus();
+      return;
+    }
+    if (!clientName || clientName.toLowerCase() === 'cliente general') {
+      if (!confirm('No indicaste el nombre del cliente que deja el crédito. ¿Continuar igual?')) return;
+    }
+    credit = { amount: creditAmt, time, date, clientName, phone };
+  }
+
+  const payNow = credit ? Math.max(0, totals.total - credit.amount) : totals.total;
+  let received = payNow;
+  let change = 0;
+
+  if (method === 'Efectivo' && payNow > 0.004) {
+    received = parseFloat(document.getElementById('checkout-cash-received').value) || 0;
+    if (received + 0.005 < payNow) {
+      showToast('El efectivo recibido es menor al monto a cobrar');
+      return;
+    }
+    change = Math.max(0, received - payNow);
   }
 
   commitInProgress = true;
@@ -2029,9 +2241,18 @@ async function confirmCheckout() {
   if (confirmBtn) confirmBtn.disabled = true;
 
   try {
-    const order = buildOrderForCommit({ isPaid: true, method, cashReceived: received, cashChange: change });
+    const order = buildOrderForCommit({ isPaid: true, method, cashReceived: received, cashChange: change, credit });
     const res = await DataService.commitOrder(order);
     const savedOrder = res.order || order;
+
+    // Guardar el celular en la ficha del cliente si no lo tenía
+    if (credit?.phone && AppState.selectedClient && (!AppState.selectedClient.telefono || AppState.selectedClient.telefono === '-')) {
+      const cli = AppState.clients.find((c) => String(c.id) === String(AppState.selectedClient.id));
+      if (cli) {
+        cli.telefono = credit.phone;
+        DataService.persistStore({ clients: true });
+      }
+    }
 
     closeModal('modal-checkout');
     document.getElementById('pos-ticket-pane')?.classList.remove('mobile-open');
@@ -2039,18 +2260,244 @@ async function confirmCheckout() {
 
     if (res.offline) {
       showToast(`💾 Venta ${savedOrder.folio} guardada en cola offline`);
+    } else if (credit) {
+      showToast(`⏳ Crédito de ${money(credit.amount)} registrado · Cobrar a las ${credit.time}`);
     }
     (res.warnings || []).forEach((w) => showToast(`⚠️ ${w}`));
 
     AppState.lastReceiptOrder = savedOrder;
     showReceiptPreviewModal(savedOrder);
     resetTicket();
+    renderCreditsNotification();
   } catch (err) {
     alert('No se pudo registrar el cobro: ' + err.message);
   } finally {
     commitInProgress = false;
     if (confirmBtn) confirmBtn.disabled = false;
   }
+}
+
+// =========================================================================
+// 9B. CRÉDITOS / CUENTAS POR COBRAR — NOTIFICACIÓN EN VENTAS Y WHATSAPP
+// =========================================================================
+function isOrderCreditPending(o) {
+  if (!o || o.estado_pago === 'Anulado') return false;
+  return (o.estado_pago === 'Crédito' || o.es_credito) && (Number(o.saldo_pendiente) || 0) > 0.004;
+}
+
+function getPendingCreditOrders() {
+  return AppState.orders.filter(isOrderCreditPending);
+}
+
+/** Devuelve la fecha/hora programada de cobro como Date (hora local), o null. */
+function getCreditDueDate(o) {
+  if (!o?.credito_hora) return null;
+  const date = o.credito_fecha || getOrderDateKey(o);
+  const m = String(date).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const t = String(o.credito_hora).match(/^(\d{1,2}):(\d{2})/);
+  if (!m || !t) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(t[1]), Number(t[2]));
+}
+
+function formatCreditDueLabel(o) {
+  if (!o?.credito_hora) return 'Sin hora';
+  const due = getCreditDueDate(o);
+  const dateKey = o.credito_fecha || '';
+  const today = getTodayDateKey();
+  let dayTxt = '';
+  if (dateKey && dateKey !== today) {
+    const [y, mo, d] = dateKey.split('-');
+    dayTxt = `${d}/${mo} `;
+  }
+  const overdue = due && due.getTime() < Date.now();
+  return `${overdue ? '⚠️ ' : '⏰ '}${dayTxt}${o.credito_hora}${overdue ? ' (vencido)' : ''}`;
+}
+
+function normalizePeruPhone(raw) {
+  let digits = String(raw || '').replace(/\D+/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.length === 9 && digits.startsWith('9')) digits = '51' + digits;
+  return digits.length >= 10 ? digits : '';
+}
+
+function findClientPhoneForOrder(o) {
+  if (o?.telefono && o.telefono !== '-') return o.telefono;
+  const cli = AppState.clients.find((c) =>
+    (o.clienteId && String(c.id) === String(o.clienteId)) ||
+    (c.nombre || '').trim().toLowerCase() === String(o.cliente || '').trim().toLowerCase());
+  return cli?.telefono && cli.telefono !== '-' ? cli.telefono : '';
+}
+
+function buildCreditWhatsappMessage(o) {
+  const s = AppState.settings || DEFAULT_SETTINGS;
+  const items = (o.items || [])
+    .map((it) => `• ${it.qty} x ${it.nombre} (${getPresentationLabel(it.presentacion, it)}) — ${money(it.subtotal)}`)
+    .join('\n');
+  const pagado = Math.max(0, Number(o.monto_pagado) || 0);
+  const saldo = Math.max(0, Number(o.saldo_pendiente) || 0);
+  const hora = o.credito_hora ? `\n⏰ Hora acordada de pago: *${o.credito_hora}*${o.credito_fecha && o.credito_fecha !== getTodayDateKey() ? ` del ${o.credito_fecha.split('-').reverse().join('/')}` : ''}` : '';
+
+  return `Hola *${o.cliente || 'estimado cliente'}* 👋, le saluda *${s.businessName || 'DA LOGISTICS'}*.\n\n` +
+    `Le recordamos amablemente que tiene un saldo pendiente por su compra:\n\n` +
+    `🧾 Pedido: *${o.folio || o.id}*\n📅 Fecha: ${o.fecha || ''}\n\n${items}\n\n` +
+    `Total compra: ${money(o.total)}\nPagado: ${money(pagado)}\n` +
+    `💰 *Saldo pendiente: ${money(saldo)}*${hora}\n\n` +
+    `Puede pagar por Yape / Plin, transferencia o en efectivo. ¡Muchas gracias! 🙏`;
+}
+
+function sendCreditWhatsapp(o) {
+  if (!o) return;
+  let phone = normalizePeruPhone(findClientPhoneForOrder(o));
+  if (!phone) {
+    const typed = prompt(`El cliente "${o.cliente}" no tiene celular registrado.\nIngresa su número de WhatsApp (ej. 987654321):`, '');
+    if (typed === null) return;
+    phone = normalizePeruPhone(typed);
+    if (!phone) {
+      showToast('Número de celular inválido');
+      return;
+    }
+    // Guardar el número en el pedido y en la ficha del cliente
+    o.telefono = typed.trim();
+    const cli = AppState.clients.find((c) => (c.nombre || '').trim().toLowerCase() === String(o.cliente || '').trim().toLowerCase());
+    if (cli && (!cli.telefono || cli.telefono === '-')) {
+      cli.telefono = typed.trim();
+      DataService.persistStore({ clients: true });
+    }
+    saveStoreCache();
+  }
+  const url = `https://wa.me/${phone}?text=${encodeURIComponent(buildCreditWhatsappMessage(o))}`;
+  window.open(url, '_blank', 'noopener');
+}
+
+function openPayCreditModal(o) {
+  if (!o) return;
+  document.getElementById('pay-credit-order-id').value = o.id;
+  document.getElementById('pay-credit-client-lbl').textContent = o.cliente || 'Cliente';
+  document.getElementById('pay-credit-folio-lbl').textContent = o.folio || o.id;
+  document.getElementById('pay-credit-pending-lbl').textContent = money(o.saldo_pendiente);
+  document.getElementById('pay-credit-amount').value = (Number(o.saldo_pendiente) || 0).toFixed(2);
+  document.getElementById('pay-credit-method').value = 'Efectivo';
+  openModal('modal-pay-credit');
+}
+
+async function confirmPayCredit() {
+  const id = document.getElementById('pay-credit-order-id').value;
+  const amount = parseFloat(document.getElementById('pay-credit-amount').value) || 0;
+  const metodo = document.getElementById('pay-credit-method').value || 'Efectivo';
+  if (!id || amount <= 0) {
+    showToast('Ingresa un monto válido');
+    return;
+  }
+  const btn = document.getElementById('btn-confirm-pay-credit');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await DataService.payCredit(id, amount, metodo);
+    closeModal('modal-pay-credit');
+    const ord = res.order;
+    if (ord && ord.estado_pago === 'Pagado') {
+      showToast(`✅ ${ord.cliente} canceló su deuda completa`);
+    } else if (ord) {
+      showToast(`💵 Abono registrado · Aún debe ${money(ord.saldo_pendiente)}`);
+    }
+    renderReceiptsTable();
+    renderReceiptDetail();
+    renderCreditsNotification();
+    updateTopbarUserAndShift();
+  } catch (err) {
+    alert('No se pudo registrar el pago: ' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function goToCreditsInReceipts(orderId = null) {
+  AppState.receiptsFilter = 'Crédito';
+  document.querySelectorAll('#receipts-status-tabs .subtab-btn').forEach((x) => {
+    x.classList.toggle('active', x.getAttribute('data-filter') === 'Crédito');
+  });
+  if (orderId) AppState.selectedReceiptId = orderId;
+  switchView('receipts-view');
+}
+
+/** Notificación visible en Ventas (POS) con los clientes que faltan pagar. */
+function renderCreditsNotification() {
+  const banner = document.getElementById('pos-credits-notification');
+  const chips = document.getElementById('pos-credits-chips-list');
+  const title = document.getElementById('pos-credits-banner-title');
+  const pending = getPendingCreditOrders();
+
+  const tab = document.getElementById('tab-filter-credits');
+  if (tab) tab.textContent = pending.length ? `⏳ Falta Pagar (${pending.length})` : '⏳ Falta Pagar';
+
+  if (!banner || !chips) return;
+  if (!pending.length) {
+    banner.style.display = 'none';
+    return;
+  }
+
+  const now = Date.now();
+  const sorted = [...pending].sort((a, b) => {
+    const da = getCreditDueDate(a)?.getTime() ?? Infinity;
+    const db = getCreditDueDate(b)?.getTime() ?? Infinity;
+    return da - db;
+  });
+  const overdueCount = sorted.filter((o) => {
+    const d = getCreditDueDate(o);
+    return d && d.getTime() <= now;
+  }).length;
+  const totalDebt = sorted.reduce((s, o) => s + (Number(o.saldo_pendiente) || 0), 0);
+
+  banner.style.display = 'flex';
+  banner.classList.toggle('due-now', overdueCount > 0);
+  if (title) {
+    title.textContent = overdueCount > 0
+      ? `🔔 ${overdueCount} cobro(s) ya en hora · ${pending.length} falta(n) pagar · ${money(totalDebt)}`
+      : `🔔 ${pending.length} cliente(s) falta(n) pagar · Total ${money(totalDebt)}`;
+  }
+
+  chips.innerHTML = sorted.map((o) => {
+    const d = getCreditDueDate(o);
+    const overdue = d && d.getTime() <= now;
+    return `
+      <span class="pos-credit-chip ${overdue ? 'overdue' : ''}" data-credit-id="${esc(o.id)}" title="Ver en Recibos">
+        ${esc(o.cliente || 'Cliente')} · ${money(o.saldo_pendiente)} · ${esc(formatCreditDueLabel(o))}
+      </span>`;
+  }).join('');
+
+  chips.querySelectorAll('[data-credit-id]').forEach((chip) => {
+    chip.addEventListener('click', () => goToCreditsInReceipts(chip.getAttribute('data-credit-id')));
+  });
+}
+
+/** Revisa cada minuto si llegó la hora de cobrar y lanza aviso (toast + notificación del navegador). */
+function checkCreditAlarms() {
+  const now = Date.now();
+  getPendingCreditOrders().forEach((o) => {
+    const due = getCreditDueDate(o);
+    if (!due || due.getTime() > now) return;
+    const key = `${o.id}_${o.credito_fecha}_${o.credito_hora}`;
+    if (AppState.notifiedCreditAlarms[key]) return;
+    AppState.notifiedCreditAlarms[key] = true;
+
+    const msg = `⏰ Hora de cobrar a ${o.cliente}: ${money(o.saldo_pendiente)}`;
+    showToast(msg);
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const n = new Notification('DA LOGISTICS — Cobro pendiente', { body: msg, icon: '/logo.png' });
+        n.onclick = () => { window.focus(); goToCreditsInReceipts(o.id); };
+      }
+    } catch {}
+  });
+  renderCreditsNotification();
+}
+
+function requestCreditNotificationPermission() {
+  try {
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  } catch {}
 }
 
 // =========================================================================
@@ -2095,6 +2542,12 @@ function buildThermalReceiptHtml(order) {
       <div class="thermal-row"><span>Vuelto:</span><span>${money(order.vuelto || 0)}</span></div>
     ` : ''}
     ${order.estado_pago === 'Anulado' ? `<div class="thermal-center" style="margin-top:6px; font-weight:800;">*** RECIBO ANULADO ***</div>` : ''}
+    ${(order.es_credito && (Number(order.saldo_pendiente) || 0) > 0.004) ? `
+      <hr class="thermal-hr">
+      <div class="thermal-row"><span>Pagado:</span><span>${money(order.monto_pagado || 0)}</span></div>
+      <div class="thermal-row thermal-total"><span>DEBE:</span><span>${money(order.saldo_pendiente)}</span></div>
+      ${order.credito_hora ? `<div class="thermal-row"><span>Cobrar:</span><span>${esc(order.credito_fecha ? order.credito_fecha.split('-').reverse().join('/') + ' ' : '')}${esc(order.credito_hora)}</span></div>` : ''}
+    ` : ''}
     <hr class="thermal-hr">
     <div class="thermal-center">${esc(s.receiptFooter || '¡Gracias por su preferencia!')}</div>
   `;
@@ -2325,7 +2778,11 @@ function getFilteredReceipts() {
 
   return AppState.orders.filter((o) => {
     const status = o.estado_pago || 'Pagado';
-    if (AppState.receiptsFilter !== 'all' && status !== AppState.receiptsFilter) return false;
+    if (AppState.receiptsFilter === 'Crédito') {
+      if (!isOrderCreditPending(o)) return false;
+    } else if (AppState.receiptsFilter !== 'all' && status !== AppState.receiptsFilter) {
+      return false;
+    }
     if (monthFilter !== 'all' && getOrderMonthKey(o) !== monthFilter) return false;
     if (q) {
       const hay = `${o.folio || ''} ${o.cliente || ''} ${o.metodo || ''}`.toLowerCase();
@@ -2385,7 +2842,10 @@ function renderReceiptsTable() {
 
   tbody.innerHTML = filtered.map((o) => {
     const st = o.estado_pago || 'Pagado';
-    const badgeCls = st === 'Pagado' ? 'badge-success' : (st === 'Pendiente' ? 'badge-warning' : 'badge-danger');
+    const isCredit = isOrderCreditPending(o);
+    const badgeCls = isCredit ? 'badge-credit'
+      : (st === 'Pagado' ? 'badge-success' : (st === 'Pendiente' ? 'badge-warning' : 'badge-danger'));
+    const stLabel = isCredit ? `⏳ Debe ${money(o.saldo_pendiente)}` : st;
     const selected = AppState.selectedReceiptId === o.id ? 'selected' : '';
     const isChecked = selectedSet.has(String(o.id)) ? 'checked' : '';
     return `
@@ -2394,13 +2854,24 @@ function renderReceiptsTable() {
           <input type="checkbox" class="receipt-row-chk" data-chk-id="${esc(o.id)}" ${isChecked} style="width:17px; height:17px; cursor:pointer;">
         </td>
         <td><strong>${esc(o.folio)}</strong></td>
-        <td>${esc(o.cliente)}</td>
+        <td>${esc(o.cliente)}${isCredit && o.credito_hora ? `<div style="font-size:11px; color:var(--text-secondary);">${esc(formatCreditDueLabel(o))}</div>` : ''}</td>
         <td><span class="badge badge-neutral">${esc(o.tipo_operacion || 'Directa')}</span></td>
         <td style="font-size:12px; color:var(--text-secondary);">${esc(o.fecha)}</td>
         <td><strong>${money(o.total)}</strong></td>
-        <td><span class="badge ${badgeCls}">${esc(st)}</span></td>
+        <td>
+          <span class="badge ${badgeCls}">${esc(stLabel)}</span>
+          ${isCredit ? `<button type="button" class="btn btn-wsp btn-sm btn-row-wsp" data-stop-row="1" data-wsp-id="${esc(o.id)}" style="height:26px; padding:0 8px; font-size:11px; margin-top:4px;" title="Cobrar por WhatsApp">💬 WSP</button>` : ''}
+        </td>
       </tr>`;
   }).join('');
+
+  tbody.querySelectorAll('.btn-row-wsp').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const o = AppState.orders.find((x) => String(x.id) === btn.getAttribute('data-wsp-id'));
+      sendCreditWhatsapp(o);
+    });
+  });
 
   tbody.querySelectorAll('tr[data-order-id]').forEach((tr) => {
     tr.addEventListener('click', (e) => {
@@ -2544,11 +3015,31 @@ function renderReceiptDetail() {
   bodyEl.style.display = 'block';
 
   const st = order.estado_pago || 'Pagado';
+  const isCredit = isOrderCreditPending(order);
   document.getElementById('rd-folio').textContent = order.folio;
   document.getElementById('rd-meta').textContent = `${order.fecha} · ${order.vendedor || 'BILO'}`;
   const stBadge = document.getElementById('rd-status-badge');
-  stBadge.textContent = st;
-  stBadge.className = `badge ${st === 'Pagado' ? 'badge-success' : (st === 'Pendiente' ? 'badge-warning' : 'badge-danger')}`;
+  stBadge.textContent = isCredit ? '⏳ Falta Pagar' : st;
+  stBadge.className = `badge ${isCredit ? 'badge-credit' : (st === 'Pagado' ? 'badge-success' : (st === 'Pendiente' ? 'badge-warning' : 'badge-danger'))}`;
+
+  const creditPanel = document.getElementById('rd-credit-panel');
+  if (creditPanel) {
+    if (isCredit) {
+      creditPanel.style.display = 'flex';
+      document.getElementById('rd-credit-paid').textContent = money(order.monto_pagado || 0);
+      document.getElementById('rd-credit-pending').textContent = money(order.saldo_pendiente);
+      const due = getCreditDueDate(order);
+      const dueBadge = document.getElementById('rd-credit-due-badge');
+      dueBadge.textContent = formatCreditDueLabel(order);
+      dueBadge.className = `badge ${due && due.getTime() <= Date.now() ? 'badge-danger' : 'badge-warning'}`;
+      const abonos = Array.isArray(order.pagos_credito) ? order.pagos_credito.length : 0;
+      document.getElementById('rd-credit-status-title').textContent = abonos
+        ? `⏳ Crédito pendiente · ${abonos} abono(s) registrado(s)`
+        : '⏳ Crédito Pendiente de Pago';
+    } else {
+      creditPanel.style.display = 'none';
+    }
+  }
 
   document.getElementById('rd-client').textContent = order.cliente;
   document.getElementById('rd-phone').textContent = order.telefono || '-';
@@ -4765,6 +5256,34 @@ function bindEvents() {
   document.getElementById('checkout-cash-received')?.addEventListener('input', updateCheckoutChange);
   document.getElementById('btn-confirm-checkout')?.addEventListener('click', confirmCheckout);
 
+  // Crédito en Checkout
+  document.getElementById('btn-credit-no')?.addEventListener('click', () => setCheckoutCreditMode(false));
+  document.getElementById('btn-credit-yes')?.addEventListener('click', () => {
+    requestCreditNotificationPermission();
+    setCheckoutCreditMode(true);
+  });
+  document.getElementById('checkout-credit-amount')?.addEventListener('input', updateCheckoutCreditSummary);
+  document.getElementById('btn-credit-full')?.addEventListener('click', () => {
+    document.getElementById('checkout-credit-amount').value = getTicketTotals().total.toFixed(2);
+    updateCheckoutCreditSummary();
+  });
+  document.getElementById('btn-credit-half')?.addEventListener('click', () => {
+    document.getElementById('checkout-credit-amount').value = (getTicketTotals().total / 2).toFixed(2);
+    updateCheckoutCreditSummary();
+  });
+
+  // Créditos: notificación en Ventas, WhatsApp y registrar pago desde Recibos
+  document.getElementById('btn-jump-credits-receipts')?.addEventListener('click', () => goToCreditsInReceipts());
+  document.getElementById('btn-rd-wsp')?.addEventListener('click', () => {
+    const o = AppState.orders.find((x) => x.id === AppState.selectedReceiptId);
+    sendCreditWhatsapp(o);
+  });
+  document.getElementById('btn-rd-pay-credit')?.addEventListener('click', () => {
+    const o = AppState.orders.find((x) => x.id === AppState.selectedReceiptId);
+    openPayCreditModal(o);
+  });
+  document.getElementById('btn-confirm-pay-credit')?.addEventListener('click', confirmPayCredit);
+
   // Modal Receipt Preview
   document.getElementById('btn-preview-print')?.addEventListener('click', () => {
     if (AppState.lastReceiptOrder) printThermalOrder(AppState.lastReceiptOrder);
@@ -5311,6 +5830,9 @@ function bindEvents() {
       DataService.flushSyncQueue(true);
     }
   }, 30000);
+
+  // Alarma de cobros de créditos (revisa cada 30 segundos)
+  setInterval(checkCreditAlarms, 30000);
 }
 
 // =========================================================================
@@ -5325,4 +5847,5 @@ function bindEvents() {
   renderBrandsStrip();
   renderPosGrid();
   renderTicket();
+  checkCreditAlarms();
 })();

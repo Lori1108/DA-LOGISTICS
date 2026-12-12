@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0F2B45">
   <title>DAA LOGISTICS — Punto de Venta</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/pos.css?v=20261211c">
+  <link rel="stylesheet" href="/pos.css?v=20261211d">
 </head>
 <body class="print-80mm">
 
@@ -122,6 +122,19 @@
 
         <!-- PANEL IZQUIERDO (65%): CATÁLOGO VISUAL DE CIGARROS -->
         <div class="pos-catalog-pane">
+          <!-- Notificación en Ventas de los clientes que faltan pagar (Créditos) -->
+          <div id="pos-credits-notification" class="pos-credits-banner" style="display: none;">
+            <div class="pos-credits-top">
+              <div class="pos-credits-title" id="pos-credits-banner-title">
+                🔔 Tienes cuentas por cobrar pendientes
+              </div>
+              <button type="button" class="btn btn-warning btn-sm" id="btn-jump-credits-receipts" style="height:30px; padding:0 11px; font-size:12px;">
+                Ir a Recibos a Cobrar ›
+              </button>
+            </div>
+            <div class="pos-credits-chips" id="pos-credits-chips-list"></div>
+          </div>
+
           <div class="catalog-toolbar">
             <div class="catalog-toolbar-row">
               <select id="pos-category-select" class="cat-select" aria-label="Filtrar por categoría">
@@ -290,6 +303,7 @@
             <button type="button" class="btn btn-primary btn-sm" id="btn-save-month-from-receipts" title="Guardar cierre e historial del mes seleccionado en la nube">💾 Guardar Mes</button>
             <div class="subtabs" style="margin-bottom:0;" id="receipts-status-tabs">
               <button type="button" class="subtab-btn active" data-filter="all">Todos</button>
+              <button type="button" class="subtab-btn" data-filter="Crédito" id="tab-filter-credits">⏳ Falta Pagar</button>
               <button type="button" class="subtab-btn" data-filter="Pagado">Pagados</button>
               <button type="button" class="subtab-btn" data-filter="Pendiente">Guardados</button>
               <button type="button" class="subtab-btn" data-filter="Anulado">Anulados</button>
@@ -355,6 +369,32 @@
                 <div><strong>Teléfono:</strong> <span id="rd-phone">-</span></div>
                 <div><strong>Operación:</strong> <span id="rd-op">-</span> · <strong>Método:</strong> <span id="rd-method">-</span></div>
                 <div id="rd-delivery-row" style="display:none;"><strong>Entrega:</strong> <span id="rd-delivery">-</span></div>
+              </div>
+
+              <!-- Panel de Crédito y Cobro por WhatsApp (visible cuando falta pagar) -->
+              <div id="rd-credit-panel" class="rd-credit-panel" style="display:none;">
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                  <strong style="font-size:13.5px; color:#B45309;" id="rd-credit-status-title">⏳ Crédito Pendiente de Pago</strong>
+                  <span class="badge badge-warning" id="rd-credit-due-badge">⏰ Cobrar: --:--</span>
+                </div>
+                <div class="credit-split-summary">
+                  <div class="credit-split-pill">
+                    <span>Pagado / Adelanto</span>
+                    <strong id="rd-credit-paid" style="color:var(--success);">S/ 0.00</strong>
+                  </div>
+                  <div class="credit-split-pill">
+                    <span>Falta Pagar (Saldo)</span>
+                    <strong id="rd-credit-pending" style="color:var(--danger);">S/ 0.00</strong>
+                  </div>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                  <button type="button" class="btn btn-wsp btn-sm" id="btn-rd-wsp" style="flex:1 1 170px; height:38px; font-weight:800;">
+                    💬 Cobrar por WhatsApp
+                  </button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-rd-pay-credit" style="flex:1 1 150px; height:38px; font-weight:800;">
+                    💵 Registrar Pago
+                  </button>
+                </div>
               </div>
 
               <div style="margin-bottom:14px;">
@@ -1212,32 +1252,92 @@
       </div>
       <div class="modal-body">
         <div class="pay-hero">
-          <span>Total a Cobrar</span>
+          <span id="checkout-hero-label">Total de la Venta</span>
           <strong id="checkout-total-display">S/ 0.00</strong>
           <div id="checkout-client-sub" style="font-size:12px; color:var(--text-secondary); margin-top:4px;">Cliente General · Venta Directa</div>
         </div>
 
-        <div style="font-size:12px; font-weight:800; color:var(--text-secondary); margin-bottom:8px; text-transform:uppercase;">Método de Pago</div>
-        <div class="pay-methods-grid" id="checkout-methods-grid">
-          <button type="button" class="pay-method-tile active" data-method="Efectivo">💵 Efectivo</button>
-          <button type="button" class="pay-method-tile" data-method="Yape / Plin">📱 Yape / Plin</button>
-          <button type="button" class="pay-method-tile" data-method="Transferencia">🏦 Transferencia</button>
-          <button type="button" class="pay-method-tile" data-method="Tarjeta">💳 Tarjeta</button>
+        <!-- Pregunta de Crédito / Fiado -->
+        <div class="credit-question-box">
+          <div style="font-size:12.5px; font-weight:800; color:var(--text-primary);">
+            ¿Deja algún crédito / saldo por pagar?
+          </div>
+          <div class="credit-toggle-grid">
+            <button type="button" class="credit-toggle-btn no-credit active" id="btn-credit-no">✅ No, paga todo</button>
+            <button type="button" class="credit-toggle-btn yes-credit" id="btn-credit-yes">⏳ Sí, deja crédito</button>
+          </div>
+
+          <!-- Campos cuando SÍ deja crédito -->
+          <div id="checkout-credit-panel" class="checkout-credit-panel" style="display:none;">
+            <div>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:5px;">
+                <label for="checkout-credit-amount" style="font-size:12px; font-weight:800; color:var(--text-secondary);">¿Cuánto deja a crédito (falta pagar)? (S/) *</label>
+                <div style="display:flex; gap:5px;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-credit-full" style="height:26px; padding:0 8px; font-size:11px;">Todo</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-credit-half" style="height:26px; padding:0 8px; font-size:11px;">Mitad</button>
+                </div>
+              </div>
+              <input type="number" id="checkout-credit-amount" class="form-control" step="0.10" min="0.10" placeholder="0.00" style="height:42px; font-size:18px; font-weight:800;">
+            </div>
+
+            <div class="credit-split-summary">
+              <div class="credit-split-pill">
+                <span>Paga Ahora (Adelanto)</span>
+                <strong id="credit-pay-now-lbl" style="color:var(--success);">S/ 0.00</strong>
+              </div>
+              <div class="credit-split-pill">
+                <span>Falta Pagar (Crédito)</span>
+                <strong id="credit-pending-lbl" style="color:var(--danger);">S/ 0.00</strong>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="checkout-credit-time">⏰ ¿A qué hora vas a cobrar? *</label>
+                <input type="time" id="checkout-credit-time" class="form-control" style="height:40px; font-weight:800;">
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="checkout-credit-date">📅 Fecha de cobro</label>
+                <input type="date" id="checkout-credit-date" class="form-control" style="height:40px;">
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="checkout-credit-client">Cliente / Bodega</label>
+                <input type="text" id="checkout-credit-client" class="form-control" placeholder="Nombre del cliente..." style="height:38px;">
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="checkout-credit-phone">📱 Celular WhatsApp</label>
+                <input type="tel" id="checkout-credit-phone" class="form-control" placeholder="Ej. 987654321" style="height:38px;">
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div class="cash-box" id="checkout-cash-box">
-          <div class="form-group" style="margin-bottom:0;">
-            <label for="checkout-cash-received">Efectivo Recibido (S/)</label>
-            <input type="number" id="checkout-cash-received" class="form-control" step="0.10" min="0" style="height:48px; font-size:22px; font-weight:800;">
+        <div id="checkout-payment-section">
+          <div style="font-size:12px; font-weight:800; color:var(--text-secondary); margin-bottom:8px; text-transform:uppercase;" id="checkout-method-heading">Método de Pago</div>
+          <div class="pay-methods-grid" id="checkout-methods-grid">
+            <button type="button" class="pay-method-tile active" data-method="Efectivo">💵 Efectivo</button>
+            <button type="button" class="pay-method-tile" data-method="Yape / Plin">📱 Yape / Plin</button>
+            <button type="button" class="pay-method-tile" data-method="Transferencia">🏦 Transferencia</button>
+            <button type="button" class="pay-method-tile" data-method="Tarjeta">💳 Tarjeta</button>
           </div>
 
-          <div class="cash-bills-row" id="checkout-bills-row">
-            <!-- Botones rápidos: Exacto, S/ 20, S/ 50, S/ 100, S/ 200 -->
-          </div>
+          <div class="cash-box" id="checkout-cash-box">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="checkout-cash-received" id="checkout-cash-lbl">Efectivo Recibido (S/)</label>
+              <input type="number" id="checkout-cash-received" class="form-control" step="0.10" min="0" style="height:48px; font-size:22px; font-weight:800;">
+            </div>
 
-          <div class="cash-change-banner" id="checkout-change-banner">
-            <span id="checkout-change-label">Vuelto a entregar</span>
-            <strong id="checkout-change-amount">S/ 0.00</strong>
+            <div class="cash-bills-row" id="checkout-bills-row">
+              <!-- Botones rápidos: Exacto, S/ 20, S/ 50, S/ 100, S/ 200 -->
+            </div>
+
+            <div class="cash-change-banner" id="checkout-change-banner">
+              <span id="checkout-change-label">Vuelto a entregar</span>
+              <strong id="checkout-change-amount">S/ 0.00</strong>
+            </div>
           </div>
         </div>
       </div>
@@ -1405,6 +1505,42 @@
     </div>
   </div>
 
+  <!-- ===================== MODAL 10: REGISTRAR PAGO / SALDAR CRÉDITO ===================== -->
+  <div class="modal-backdrop" id="modal-pay-credit">
+    <div class="modal-box narrow">
+      <div class="modal-head">
+        <h3>💵 Registrar Pago de Crédito</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-pay-credit">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="pay-credit-order-id" value="">
+        <div style="background:var(--bg-app); padding:11px 12px; border-radius:10px; margin-bottom:12px; font-size:13px;">
+          <div><strong id="pay-credit-client-lbl">-</strong> · <span id="pay-credit-folio-lbl" style="color:var(--text-secondary);">PED-000</span></div>
+          <div style="margin-top:4px;">Saldo pendiente actual: <strong id="pay-credit-pending-lbl" style="color:var(--danger); font-size:15px;">S/ 0.00</strong></div>
+        </div>
+
+        <div class="form-group">
+          <label for="pay-credit-amount">Monto que está pagando ahora (S/) *</label>
+          <input type="number" id="pay-credit-amount" class="form-control" step="0.10" min="0.10" required style="height:46px; font-size:20px; font-weight:800;">
+        </div>
+
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="pay-credit-method">Método de Pago</label>
+          <select id="pay-credit-method" class="form-control">
+            <option value="Efectivo">💵 Efectivo</option>
+            <option value="Yape / Plin">📱 Yape / Plin</option>
+            <option value="Transferencia">🏦 Transferencia</option>
+            <option value="Tarjeta">💳 Tarjeta</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-pay-credit">Cancelar</button>
+        <button type="button" class="btn btn-success" id="btn-confirm-pay-credit" style="flex:1;">✓ Confirmar Pago</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== ÁREA OCULTA PARA IMPRESIÓN TÉRMICA ===================== -->
   <div id="thermal-print-area">
     <div class="thermal-paper" id="thermal-print-paper"></div>
@@ -1417,6 +1553,6 @@
   <script src="/xlsx.mini.min.js?v=20261211c"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/app.js?v=20261211c"></script>
+  <script src="/app.js?v=20261211d"></script>
 </body>
 </html>

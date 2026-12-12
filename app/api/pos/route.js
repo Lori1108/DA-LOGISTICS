@@ -259,7 +259,23 @@ function sanitizeOrder(raw) {
   const gross = items.reduce((s, it) => s + it.qty * it.precio, 0);
   const descuento = Math.min(gross, Math.max(0, num(raw.descuento)));
   const flete = Math.max(0, num(raw.flete));
-  const estado = raw.estado_pago === 'Pendiente' ? 'Pendiente' : 'Pagado';
+  const total = Number((gross - descuento + flete).toFixed(2));
+
+  const esCredito = Boolean(raw.es_credito) || raw.estado_pago === 'Crédito';
+  const rawSaldo = esCredito ? Math.min(total, Math.max(0, Number(num(raw.saldo_pendiente).toFixed(2)))) : 0;
+
+  let estado = 'Pagado';
+  let saldoPendiente = 0;
+  let montoPagado = total;
+
+  if (raw.estado_pago === 'Pendiente' && !esCredito) {
+    estado = 'Pendiente';
+    montoPagado = 0;
+  } else if (esCredito && rawSaldo > 0.004) {
+    estado = 'Crédito';
+    saldoPendiente = rawSaldo;
+    montoPagado = Number(Math.max(0, total - rawSaldo).toFixed(2));
+  }
 
   return {
     ...raw,
@@ -268,12 +284,29 @@ function sanitizeOrder(raw) {
     subtotal: Number(gross.toFixed(2)),
     descuento: Number(descuento.toFixed(2)),
     flete: Number(flete.toFixed(2)),
-    total: Number((gross - descuento + flete).toFixed(2)),
+    total,
     estado_pago: estado,
+    es_credito: esCredito,
+    saldo_pendiente: saldoPendiente,
+    monto_pagado: montoPagado,
+    credito_hora: esCredito ? String(raw.credito_hora || '').trim().slice(0, 16) : '',
+    credito_fecha: esCredito ? String(raw.credito_fecha || '').trim().slice(0, 16) : '',
+    pagos_credito: Array.isArray(raw.pagos_credito) ? raw.pagos_credito : [],
     metodo: estado === 'Pendiente' ? 'Pendiente' : String(raw.metodo || 'Efectivo').slice(0, 40),
     rev: String(raw.rev || Date.now()),
     stockDeducted: true,
   };
+}
+
+function getOrderPaidAmount(ord) {
+  if (!ord || ord.estado_pago === 'Pendiente' || ord.estado_pago === 'Anulado') return 0;
+  if (ord.estado_pago === 'Crédito' || ord.es_credito) {
+    if (ord.monto_pagado !== undefined && ord.monto_pagado !== null) {
+      return Math.max(0, num(ord.monto_pagado));
+    }
+    return Math.max(0, num(ord.total) - num(ord.saldo_pendiente));
+  }
+  return Math.max(0, num(ord.total));
 }
 
 function methodColumn(metodo) {
@@ -349,8 +382,9 @@ async function commitOrder(rawOrder, session) {
     if (prev && prev.stockDeducted !== false) applyStock(products, prev.items, +1);
     const warnings = applyStock(products, incoming.items, -1);
 
-    const prevPaid = prev ? (prev.estado_pago || 'Pagado') === 'Pagado' : false;
-    const nowPaid = incoming.estado_pago === 'Pagado';
+    const prevPaidAmt = getOrderPaidAmount(prev);
+    const nowPaidAmt = getOrderPaidAmount(incoming);
+    const deltaPaid = Number((nowPaidAmt - prevPaidAmt).toFixed(2));
 
     const shiftRows = await tx.$queryRaw`
       SELECT * FROM pos_shifts WHERE status = 'open' ORDER BY opened_at DESC LIMIT 1 FOR UPDATE`;
@@ -361,12 +395,12 @@ async function commitOrder(rawOrder, session) {
       ...incoming,
       folio: prev?.folio || incoming.folio || `PED-${incoming.id}`,
       vendedor: incoming.vendedor || session.nombre,
-      turno_id: nowPaid ? (prevPaid ? prev.turno_id ?? null : shift?.id ?? null) : null,
+      turno_id: nowPaidAmt > 0 ? (prev?.turno_id ?? shift?.id ?? null) : (prev?.turno_id ?? null),
       syncedAt: new Date().toISOString(),
     };
 
-    if (shift && nowPaid && !prevPaid) {
-      await applyToShift(tx, shift, stored.metodo, stored.total, +1);
+    if (shift && deltaPaid > 0.004) {
+      await applyToShift(tx, shift, stored.metodo, deltaPaid, +1);
     }
 
     if (idx > -1) orders[idx] = stored;
@@ -389,11 +423,11 @@ async function voidOrder(orderId) {
     // Pedidos antiguos sin marca stockDeducted también descontaron stock al venderse
     if (prev.stockDeducted !== false) applyStock(products, prev.items, +1);
 
-    const wasPaid = (prev.estado_pago || 'Pagado') === 'Pagado';
-    if (wasPaid && prev.turno_id) {
+    const paidAmt = getOrderPaidAmount(prev);
+    if (paidAmt > 0.004 && prev.turno_id) {
       const shiftRows = await tx.$queryRaw`
         SELECT * FROM pos_shifts WHERE id = ${Number(prev.turno_id)} AND status = 'open' FOR UPDATE`;
-      if (shiftRows[0]) await applyToShift(tx, shiftRows[0], prev.metodo, num(prev.total), -1);
+      if (shiftRows[0]) await applyToShift(tx, shiftRows[0], prev.metodo, paidAmt, -1);
     }
 
     const stored = {
@@ -448,9 +482,9 @@ async function bulkDeleteOrders(rawIds, restoreStock) {
         if (ord.estado_pago !== 'Anulado' && ord.stockDeducted !== false) {
           applyStock(products, ord.items, +1);
         }
-        const wasPaid = (ord.estado_pago || 'Pagado') === 'Pagado';
-        if (wasPaid && openShift && ord.turno_id && Number(ord.turno_id) === Number(openShift.id)) {
-          await applyToShift(tx, openShift, ord.metodo, num(ord.total), -1);
+        const paidAmt = getOrderPaidAmount(ord);
+        if (paidAmt > 0.004 && openShift && ord.turno_id && Number(ord.turno_id) === Number(openShift.id)) {
+          await applyToShift(tx, openShift, ord.metodo, paidAmt, -1);
           const refreshed = await tx.$queryRaw`SELECT * FROM pos_shifts WHERE id = ${openShift.id}`;
           openShift = refreshed[0] || openShift;
         }
@@ -459,6 +493,71 @@ async function bulkDeleteOrders(rawIds, restoreStock) {
 
     await saveStore(tx, products, remaining);
     return { deletedCount: toDelete.length, products, orders: remaining };
+  }, TX_OPTS);
+}
+
+async function payCreditOrder(body, session) {
+  const id = String(body.id || '').trim();
+  if (!id) throw Object.assign(new Error('ID de pedido inválido'), { status: 400 });
+  const reqAmount = Math.max(0, Number(num(body.amount).toFixed(2)));
+  if (reqAmount <= 0) throw Object.assign(new Error('El monto a cobrar debe ser mayor a S/ 0.00'), { status: 400 });
+  const metodo = String(body.metodo || 'Efectivo').trim().slice(0, 40);
+
+  return prisma.$transaction(async (tx) => {
+    const { products, orders } = await lockStore(tx);
+    const idx = orders.findIndex((o) => o && String(o.id) === id);
+    if (idx === -1) throw Object.assign(new Error('Pedido no encontrado'), { status: 404 });
+    const prev = orders[idx];
+    if (prev.estado_pago === 'Anulado') {
+      throw Object.assign(new Error('No se puede cobrar un pedido anulado'), { status: 409 });
+    }
+
+    const total = Math.max(0, num(prev.total));
+    const currentSaldo = prev.saldo_pendiente !== undefined
+      ? Math.max(0, num(prev.saldo_pendiente))
+      : Math.max(0, total - getOrderPaidAmount(prev));
+
+    if (currentSaldo <= 0.004) {
+      return { order: prev, products, abono: 0 };
+    }
+
+    const abono = Number(Math.min(currentSaldo, reqAmount).toFixed(2));
+    const nuevoSaldo = Number(Math.max(0, currentSaldo - abono).toFixed(2));
+    const nuevoPagado = Number(Math.min(total, total - nuevoSaldo).toFixed(2));
+    const nowComplete = nuevoSaldo <= 0.004;
+
+    const shiftRows = await tx.$queryRaw`
+      SELECT * FROM pos_shifts WHERE status = 'open' ORDER BY opened_at DESC LIMIT 1 FOR UPDATE`;
+    const shift = shiftRows[0] || null;
+
+    if (shift && abono > 0) {
+      await applyToShift(tx, shift, metodo, abono, +1);
+    }
+
+    const pagosHist = Array.isArray(prev.pagos_credito) ? [...prev.pagos_credito] : [];
+    pagosHist.push({
+      id: 'ab_' + Date.now(),
+      monto: abono,
+      metodo,
+      cobradoPor: session.nombre,
+      fecha: new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' }),
+      timestamp: new Date().toISOString(),
+    });
+
+    const stored = {
+      ...prev,
+      es_credito: true,
+      saldo_pendiente: nowComplete ? 0 : nuevoSaldo,
+      monto_pagado: nowComplete ? total : nuevoPagado,
+      estado_pago: nowComplete ? 'Pagado' : 'Crédito',
+      pagos_credito: pagosHist,
+      turno_id: prev.turno_id ?? shift?.id ?? null,
+      syncedAt: new Date().toISOString(),
+    };
+
+    orders[idx] = stored;
+    await saveStore(tx, products, orders);
+    return { order: stored, products, abono };
   }, TX_OPTS);
 }
 
@@ -666,6 +765,11 @@ export async function POST(request) {
 
     if (action === 'void_order') {
       const result = await voidOrder(body.id);
+      return NextResponse.json({ success: true, ...result, ...(await loadState(session)) });
+    }
+
+    if (action === 'pay_credit') {
+      const result = await payCreditOrder(body, session);
       return NextResponse.json({ success: true, ...result, ...(await loadState(session)) });
     }
 

@@ -2027,6 +2027,204 @@ textarea.form-control {
 }
 
 /* =========================================================================
+   CRÉDITOS / CUENTAS POR COBRAR (CHECKOUT, ALERTA EN VENTAS Y WHATSAPP)
+   ========================================================================= */
+.btn-wsp {
+  background: #25D366;
+  color: #FFFFFF;
+  border-color: #1DA851;
+}
+
+.btn-wsp:hover {
+  background: #1DA851;
+  color: #FFFFFF;
+}
+
+.badge-credit {
+  background: rgba(245, 158, 11, 0.16);
+  color: #B45309;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+body.night-theme .badge-credit {
+  color: #FCD34D;
+}
+
+/* Notificación superior en Ventas (POS) de los que faltan pagar */
+.pos-credits-banner {
+  margin: 10px 14px 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, var(--bg-surface) 100%);
+  border: 1.5px solid rgba(245, 158, 11, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--shadow-xs);
+}
+
+.pos-credits-banner.due-now {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.15) 0%, var(--bg-surface) 100%);
+  border-color: rgba(220, 38, 38, 0.65);
+  animation: creditPulseBorder 2s infinite;
+}
+
+@keyframes creditPulseBorder {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.25); }
+  50% { box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.08); }
+}
+
+.pos-credits-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pos-credits-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pos-credits-chips {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.pos-credit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: var(--transition);
+}
+
+.pos-credit-chip:hover {
+  border-color: var(--brand);
+  transform: translateY(-1px);
+}
+
+.pos-credit-chip.overdue {
+  background: var(--danger-bg);
+  border-color: rgba(220, 38, 38, 0.55);
+  color: var(--danger);
+}
+
+/* Selector ¿Deja algún crédito? en Checkout */
+.credit-question-box {
+  margin-bottom: 14px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--bg-app);
+  border: 1.5px solid var(--border);
+}
+
+.credit-toggle-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.credit-toggle-btn {
+  height: 42px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: var(--transition);
+}
+
+.credit-toggle-btn.active.no-credit {
+  border-color: var(--loyverse);
+  background: var(--loyverse-light);
+  color: var(--loyverse-dark);
+}
+
+.credit-toggle-btn.active.yes-credit {
+  border-color: #D97706;
+  background: rgba(245, 158, 11, 0.16);
+  color: #B45309;
+}
+
+body.night-theme .credit-toggle-btn.active.yes-credit {
+  color: #FCD34D;
+}
+
+.checkout-credit-panel {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.credit-split-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.credit-split-pill {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.credit-split-pill span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+}
+
+.credit-split-pill strong {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* Panel de cobranza dentro del detalle de Recibo */
+.rd-credit-panel {
+  margin-bottom: 14px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, var(--bg-app) 100%);
+  border: 1.5px solid rgba(245, 158, 11, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* =========================================================================
    MODALES TÁCTILES (TIERS, COBRO, EDICIÓN LÍNEA, RECIBO, TARIFAS)
    ========================================================================= */
 .modal-backdrop {
