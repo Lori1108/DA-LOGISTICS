@@ -2469,7 +2469,7 @@ function buildCreditWhatsappMessage(o) {
     `🧾 Pedido: *${o.folio || o.id}*\n📅 Fecha: ${o.fecha || ''}\n\n${items}\n\n` +
     `Total compra: ${money(o.total)}\nPagado: ${money(pagado)}\n` +
     `💰 *Saldo pendiente: ${money(saldo)}*${hora}\n\n` +
-    `Puede pagar por Yape / Plin, transferencia o en efectivo. ¡Muchas gracias! 🙏`;
+    `Puede pagar por Yape o en efectivo. ¡Muchas gracias! 🙏`;
 }
 
 function sendCreditWhatsapp(o) {
@@ -3253,7 +3253,8 @@ function openEditOrderModal(order) {
   document.getElementById('edit-order-folio').textContent = `· ${order.folio}`;
   document.getElementById('edit-order-client').value = order.cliente || '';
   document.getElementById('edit-order-phone').value = order.telefono || '';
-  document.getElementById('edit-order-method').value = order.metodo || 'Efectivo';
+  const mEdit = String(order.metodo || 'Efectivo').toLowerCase();
+  document.getElementById('edit-order-method').value = (mEdit.includes('yape') || mEdit.includes('plin')) ? 'Yape' : 'Efectivo';
   document.getElementById('edit-order-discount').value = order.descuento || 0;
 
   document.getElementById('edit-client-datalist').innerHTML = AppState.clients
@@ -3391,9 +3392,7 @@ function renderShiftView() {
 
     document.getElementById('sh-methods-breakdown').innerHTML = `
       <div style="display:flex; justify-content:space-between;"><span>💵 Efectivo (${sh.salesCount || 0} ventas)</span><strong>${money(sh.salesCash)}</strong></div>
-      <div style="display:flex; justify-content:space-between;"><span>📱 Yape / Plin</span><strong>${money(sh.salesYapePlin)}</strong></div>
-      <div style="display:flex; justify-content:space-between;"><span>🏦 Transferencia</span><strong>${money(sh.salesTransfer)}</strong></div>
-      <div style="display:flex; justify-content:space-between;"><span>💳 Tarjeta</span><strong>${money(sh.salesCard)}</strong></div>
+      <div style="display:flex; justify-content:space-between;"><span>📱 Yape</span><strong>${money(digital)}</strong></div>
       <div style="display:flex; justify-content:space-between; color:var(--success);"><span>➕ Ingresos caja</span><strong>+${money(sh.cashIn)}</strong></div>
       <div style="display:flex; justify-content:space-between; color:var(--danger);"><span>➖ Salidas caja</span><strong>-${money(sh.cashOut)}</strong></div>
       ${(sh.refundsTotal || 0) > 0 ? `<div style="display:flex; justify-content:space-between; color:var(--danger);"><span>🚫 Anulaciones</span><strong>${money(sh.refundsTotal)}</strong></div>` : ''}
@@ -4523,16 +4522,15 @@ function renderAnalytics() {
     elNet.style.color = netReal >= 0 ? 'var(--success)' : 'var(--danger)';
   }
 
-  const methods = { Efectivo: 0, 'Yape / Plin': 0, Transferencia: 0, Tarjeta: 0 };
+  const methods = { Efectivo: 0, Yape: 0 };
   if (archivePaymentBreakdown) {
-    Object.keys(methods).forEach((k) => {
-      methods[k] = Number(archivePaymentBreakdown[k]) || 0;
-    });
+    methods.Efectivo = Number(archivePaymentBreakdown.Efectivo) || 0;
+    methods.Yape = (Number(archivePaymentBreakdown.Yape) || 0) + (Number(archivePaymentBreakdown['Yape / Plin']) || 0);
   } else {
     ordersForCharts.forEach((o) => {
-      const m = String(o.metodo || 'Efectivo');
-      if (m.toLowerCase().includes('yape') || m.toLowerCase().includes('plin')) methods['Yape / Plin'] += Number(o.total) || 0;
-      else if (methods[m] !== undefined) methods[m] += Number(o.total) || 0;
+      const m = String(o.metodo || 'Efectivo').toLowerCase();
+      if (m.includes('yape') || m.includes('plin')) methods.Yape += Number(o.total) || 0;
+      else methods.Efectivo += Number(o.total) || 0;
     });
   }
 

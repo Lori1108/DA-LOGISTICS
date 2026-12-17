@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0F2B45">
   <title>DAA LOGISTICS — Punto de Venta</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/pos.css?v=20261217a">
+  <link rel="stylesheet" href="/pos.css?v=20261217b">
 </head>
 <body class="print-80mm">
 
@@ -471,7 +471,7 @@
               <strong id="sh-sales-cash">S/ 0.00</strong>
             </div>
             <div class="kpi-box">
-              <span>Yape/Plin · Transf. · Tarjeta</span>
+              <span>Ventas en Yape</span>
               <strong id="sh-sales-digital">S/ 0.00</strong>
             </div>
             <div class="kpi-box highlight">
@@ -1381,9 +1381,7 @@
           <div style="font-size:12px; font-weight:800; color:var(--text-secondary); margin-bottom:8px; text-transform:uppercase;" id="checkout-method-heading">Método de Pago</div>
           <div class="pay-methods-grid" id="checkout-methods-grid">
             <button type="button" class="pay-method-tile active" data-method="Efectivo">💵 Efectivo</button>
-            <button type="button" class="pay-method-tile" data-method="Yape / Plin">📱 Yape / Plin</button>
-            <button type="button" class="pay-method-tile" data-method="Transferencia">🏦 Transferencia</button>
-            <button type="button" class="pay-method-tile" data-method="Tarjeta">💳 Tarjeta</button>
+            <button type="button" class="pay-method-tile" data-method="Yape">📱 Yape</button>
           </div>
 
           <div class="cash-box" id="checkout-cash-box">
@@ -1499,10 +1497,8 @@
           <div class="form-group">
             <label>Método de Pago</label>
             <select id="edit-order-method" class="form-control">
-              <option value="Efectivo">Efectivo</option>
-              <option value="Yape / Plin">Yape / Plin</option>
-              <option value="Transferencia">Transferencia</option>
-              <option value="Tarjeta">Tarjeta</option>
+              <option value="Efectivo" selected>Efectivo</option>
+              <option value="Yape">Yape</option>
             </select>
           </div>
           <div class="form-group">
@@ -1589,10 +1585,8 @@
         <div class="form-group" style="margin-bottom:0;">
           <label for="pay-credit-method">Método de Pago</label>
           <select id="pay-credit-method" class="form-control">
-            <option value="Efectivo">💵 Efectivo</option>
-            <option value="Yape / Plin">📱 Yape / Plin</option>
-            <option value="Transferencia">🏦 Transferencia</option>
-            <option value="Tarjeta">💳 Tarjeta</option>
+            <option value="Efectivo" selected>💵 Efectivo</option>
+            <option value="Yape">📱 Yape</option>
           </select>
         </div>
       </div>
@@ -1615,6 +1609,6 @@
   <script src="/xlsx.mini.min.js?v=20261211c"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/app.js?v=20261217a"></script>
+  <script src="/app.js?v=20261217b"></script>
 </body>
 </html>
