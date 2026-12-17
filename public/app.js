@@ -416,6 +416,7 @@ const AppState = {
   // Filtros POS
   activeCategory: 'all',
   activeBrand: 'all',
+  activePresentationFilter: 'all', // 'all' | 'cajetilla' | 'paquete' | 'cajon'
   searchQuery: '',
 
   // Ticket activo
@@ -1205,7 +1206,15 @@ function updateTopbarUserAndShift() {
 function renderBrandsStrip() {
   const strip = document.getElementById('pos-brands-strip');
   if (!strip) return;
-  const brands = [...new Set(AppState.products.map((p) => (p.marca || '').trim()).filter(Boolean))].sort();
+  const brands = [...new Set(
+    AppState.products
+      .filter((p) => getProductTotalUnits(p) > 0)
+      .map((p) => (p.marca || '').trim())
+      .filter(Boolean)
+  )].sort();
+  if (AppState.activeBrand !== 'all' && !brands.includes(AppState.activeBrand)) {
+    AppState.activeBrand = 'all';
+  }
   let html = `<button type="button" class="brand-pill ${AppState.activeBrand === 'all' ? 'active' : ''}" data-brand="all">Todas las marcas</button>`;
   brands.forEach((b) => {
     html += `<button type="button" class="brand-pill ${AppState.activeBrand === b ? 'active' : ''}" data-brand="${esc(b)}">${esc(b)}</button>`;
@@ -1222,26 +1231,103 @@ function renderBrandsStrip() {
 }
 
 function updateMiniKpis() {
-  const total = AppState.products.length;
+  let inStock = 0;
   let low = 0;
   let empty = 0;
   AppState.products.forEach((p) => {
     const u = getProductTotalUnits(p);
     if (u <= 0) empty++;
-    else if (u <= 20) low++;
+    else {
+      inStock++;
+      if (u <= 20) low++;
+    }
   });
   const elTot = document.getElementById('mini-kpi-total');
   const elLow = document.getElementById('mini-kpi-low');
   const elEmp = document.getElementById('mini-kpi-empty');
-  if (elTot) elTot.textContent = `${total} productos`;
+  if (elTot) elTot.textContent = `${inStock} en stock`;
   if (elLow) {
     elLow.textContent = `${low} bajo`;
     elLow.style.display = low > 0 ? 'inline-block' : 'none';
   }
   if (elEmp) {
-    elEmp.textContent = `${empty} agotado`;
+    elEmp.textContent = `${empty} sin stock`;
     elEmp.style.display = empty > 0 ? 'inline-block' : 'none';
   }
+}
+
+function buildSeparatedPosTitle(prefix, prodName) {
+  const cleanName = String(prodName || '').trim();
+  const cleanPref = String(prefix || '').trim();
+  if (!cleanPref) return cleanName;
+  if (cleanName.toLowerCase().startsWith(cleanPref.toLowerCase())) return cleanName;
+  return `${cleanPref} ${cleanName}`;
+}
+
+function formatTierStockLabel(avail, pres, prod) {
+  const tipo = inferProductType(prod);
+  if (tipo === 'cigarro') {
+    if (pres === 'cajon') return `${avail} ${avail === 1 ? 'cajón' : 'cajones'} disp.`;
+    if (pres === 'paquete') return `${avail} ${avail === 1 ? 'paquete' : 'paquetes'} disp.`;
+    return `${avail} ${avail === 1 ? 'cajetilla' : 'cajetillas'} disp.`;
+  }
+  if (pres === 'cajon') return `${avail} ${avail === 1 ? 'cajón' : 'cajones'} disp.`;
+  if (pres === 'paquete') return `${avail} ${avail === 1 ? 'caja' : 'cajas'} disp.`;
+  return `${avail} ${avail === 1 ? 'und.' : 'uds.'} disp.`;
+}
+
+function quickAddPresentationToCart(prod, pres) {
+  if (!prod) return;
+  const eff = getEffectivePrice(prod, pres);
+  const price = Number(eff.price) || 0;
+  if (price <= 0) {
+    openTierModal(prod, pres);
+    return;
+  }
+
+  const mult = getPresentationMultiplier(pres, prod);
+  const totalAvail = getProductTotalUnits(prod);
+  const alreadyInCart = AppState.cart
+    .filter((it) => String(it.product.id) === String(prod.id))
+    .reduce((s, it) => s + it.qty * getPresentationMultiplier(it.presentation, prod), 0);
+
+  if (alreadyInCart + mult > totalAvail) {
+    const remForTier = Math.max(0, Math.floor((totalAvail - alreadyInCart) / mult));
+    showToast(`Stock insuficiente. Disponible en ${getPresentationLabel(pres, prod)}: ${remForTier}`);
+    return;
+  }
+
+  let cost = Number(prod.costo_cajetilla) || 0;
+  if (pres === 'paquete') cost = Number(prod.costo_paquete) || 0;
+  else if (pres === 'cajon') cost = Number(prod.costo_cajon) || 0;
+
+  const existingIdx = AppState.cart.findIndex(
+    (it) => String(it.product.id) === String(prod.id) && it.presentation === pres && Math.abs(it.activePrice - price) < 0.001
+  );
+
+  if (existingIdx > -1) {
+    AppState.cart[existingIdx].qty += 1;
+  } else {
+    AppState.cart.push({
+      product: prod,
+      presentation: pres,
+      qty: 1,
+      activePrice: price,
+      basePrice: eff.basePrice,
+      isCustomPrice: eff.isCustom,
+      costo: cost,
+      discountType: 'none',
+      discountVal: 0,
+    });
+  }
+
+  renderPosGrid();
+  renderTicket();
+  const tipo = inferProductType(prod);
+  const presName = tipo === 'cigarro'
+    ? (pres === 'cajon' ? 'Cajón' : (pres === 'paquete' ? 'Paquete' : 'Cajetilla'))
+    : getPresentationLabel(pres, prod);
+  showToast(`✓ +1 ${buildSeparatedPosTitle(presName, prod.nombre)}`);
 }
 
 function renderPosGrid() {
@@ -1249,81 +1335,116 @@ function renderPosGrid() {
   const grid = document.getElementById('pos-products-grid');
   if (!grid) return;
 
-  const q = AppState.searchQuery.trim().toLowerCase();
-  const filtered = AppState.products.filter((p) => {
-    const cat = inferCategory(p);
-    if (AppState.activeCategory !== 'all' && cat !== AppState.activeCategory) return false;
-    if (AppState.activeBrand !== 'all' && (p.marca || '').trim() !== AppState.activeBrand) return false;
-    if (q) {
-      const hay = `${p.nombre || ''} ${p.marca || ''} ${p.codigo_barras || ''} ${cat}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
+  // Sincronizar píldora activa de presentación
+  const presFilter = AppState.activePresentationFilter || 'all';
+  document.querySelectorAll('#pos-pres-strip .pres-filter-pill').forEach((b) => {
+    b.classList.toggle('active', b.getAttribute('data-pres') === presFilter);
   });
 
-  if (!filtered.length) {
+  const q = AppState.searchQuery.trim().toLowerCase();
+  const cards = [];
+
+  AppState.products.forEach((p) => {
+    // Regla estricta: si no tiene stock, NO aparece en Ventas (queda solo en Artículos / Stock)
+    const totalUnits = getProductTotalUnits(p);
+    if (totalUnits <= 0) return;
+
+    const cat = inferCategory(p);
+    if (AppState.activeCategory !== 'all' && cat !== AppState.activeCategory) return;
+    if (AppState.activeBrand !== 'all' && (p.marca || '').trim() !== AppState.activeBrand) return;
+
+    const tipo = inferProductType(p);
+    const rates = getProductRates(p);
+
+    const rawTiers = [
+      {
+        pres: 'cajetilla',
+        mult: 1,
+        avail: totalUnits,
+        prefix: tipo === 'cigarro' ? 'Cajetilla' : getPresentationLabel('cajetilla', p),
+        badge: tipo === 'cigarro' ? 'CAJETILLA' : getPresentationLabel('cajetilla', p).toUpperCase(),
+        searchAliases: tipo === 'cigarro' ? 'cajetilla pack suelto' : 'unidad suelta',
+      },
+      {
+        pres: 'paquete',
+        mult: rates.packMult,
+        avail: Math.floor(totalUnits / rates.packMult),
+        prefix: tipo === 'cigarro' ? 'Paquete' : getPresentationLabel('paquete', p),
+        badge: tipo === 'cigarro' ? 'PAQUETE' : getPresentationLabel('paquete', p).toUpperCase(),
+        searchAliases: tipo === 'cigarro' ? 'paquete carton cartón' : 'caja paquete',
+      },
+      {
+        pres: 'cajon',
+        mult: rates.boxMult,
+        avail: rates.useBoxWrap ? Math.floor(totalUnits / rates.boxMult) : 0,
+        prefix: tipo === 'cigarro' ? 'Cajón' : getPresentationLabel('cajon', p),
+        badge: tipo === 'cigarro' ? 'CAJÓN' : getPresentationLabel('cajon', p).toUpperCase(),
+        searchAliases: 'cajon cajón caja master mayorista',
+      },
+    ];
+
+    // Solo presentaciones que tengan al menos 1 unidad disponible en stock
+    const availTiers = rawTiers
+      .filter((t) => t.avail >= 1)
+      .map((t) => ({ ...t, eff: getEffectivePrice(p, t.pres) }));
+
+    const anyPriced = availTiers.some((t) => t.eff.price > 0);
+    const visibleTiers = anyPriced
+      ? availTiers.filter((t) => t.eff.price > 0)
+      : availTiers;
+
+    visibleTiers.forEach((t) => {
+      if (presFilter !== 'all' && t.pres !== presFilter) return;
+      const cardTitle = buildSeparatedPosTitle(t.prefix, p.nombre);
+      if (q) {
+        const hay = `${cardTitle} ${p.nombre || ''} ${p.marca || ''} ${p.codigo_barras || ''} ${cat} ${t.badge} ${t.searchAliases}`.toLowerCase();
+        if (!hay.includes(q)) return;
+      }
+      cards.push({ prod: p, tier: t, cardTitle, totalUnits });
+    });
+  });
+
+  if (!cards.length) {
     grid.innerHTML = `
       <div style="grid-column:1/-1; text-align:center; padding:48px 16px; color:var(--text-muted);">
-        <strong style="font-size:16px; display:block; margin-bottom:6px;">No se encontraron productos</strong>
-        <span>Prueba cambiando la categoría, marca o búsqueda.</span>
+        <strong style="font-size:16px; display:block; margin-bottom:6px;">No hay productos disponibles con stock</strong>
+        <span>Los productos sin stock se mantienen en el apartado de Artículos.</span>
       </div>`;
     return;
   }
 
   let html = '';
-  filtered.forEach((p) => {
-    const totalUnits = getProductTotalUnits(p);
-    const stockText = formatStockReadable(p);
-    const stockClass = totalUnits <= 0 ? 'empty' : (totalUnits <= 20 ? 'low' : '');
+  cards.forEach(({ prod: p, tier: t, cardTitle }) => {
     const color = inferPackColor(p);
     const emoji = getProductTypeEmoji(p);
+    const stockClass = t.avail <= 3 ? 'low' : '';
+    const stockText = formatTierStockLabel(t.avail, t.pres, p);
 
-    const effCaj = getEffectivePrice(p, 'cajetilla');
-    const effPaq = getEffectivePrice(p, 'paquete');
-    const effCajon = getEffectivePrice(p, 'cajon');
-    const hasCustom = effCaj.isCustom || effPaq.isCustom || effCajon.isCustom;
-
-    // Mostrar precio principal inteligente: si tiene precio por unidad/cajetilla lo muestra, si solo se vende por Caja (chicle/cuete) muestra el precio de Caja
-    let mainLabel = money(effCaj.price);
-    let subLabel = getPresentationLabel('cajetilla', p);
-    if (effCaj.price > 0) {
-      mainLabel = money(effCaj.price);
-      subLabel = effPaq.price > 0
-        ? `${getPresentationLabel('paquete', p)} ${money(effPaq.price)}`
-        : getPresentationLabel('cajetilla', p);
-    } else if (effPaq.price > 0) {
-      mainLabel = money(effPaq.price);
-      subLabel = getPresentationLabel('paquete', p);
-    } else if (effCajon.price > 0) {
-      mainLabel = money(effCajon.price);
-      subLabel = getPresentationLabel('cajon', p);
-    }
-
-    // Contar cuántas unidades de este producto están en el carrito
     const inCartQty = AppState.cart
-      .filter((it) => String(it.product.id) === String(p.id))
+      .filter((it) => String(it.product.id) === String(p.id) && it.presentation === t.pres)
       .reduce((s, it) => s + it.qty, 0);
 
     const brandTag = `${emoji} ${p.marca || inferCategory(p)}`;
     const mediaHtml = p.ruta_imagen
-      ? `<img src="${p.ruta_imagen}" alt="${esc(p.nombre)}"><span class="cig-brand-chip">${esc(brandTag)}</span>`
+      ? `<img src="${p.ruta_imagen}" alt="${esc(cardTitle)}"><span class="cig-brand-chip">${esc(brandTag)}</span>`
       : `<div class="cig-color-tile" style="background:${esc(color)};">
            <span class="cig-color-initials">${esc(getInitials(p.nombre))}</span>
            <span class="cig-color-brand">${esc(brandTag)}</span>
          </div>`;
 
     html += `
-      <div class="cig-card ${totalUnits <= 0 ? 'out-of-stock' : ''}" data-prod-id="${esc(p.id)}">
+      <div class="cig-card" data-prod-id="${esc(p.id)}" data-pres="${esc(t.pres)}">
         <div class="cig-card-media">
           ${mediaHtml}
-          ${hasCustom ? `<span class="cig-tariff-chip">★ Tarifa</span>` : ''}
+          <span class="cig-tier-badge tier-${esc(t.pres)}">${esc(t.badge)}</span>
+          ${t.eff.isCustom ? `<span class="cig-tariff-chip">★ Tarifa</span>` : ''}
           ${inCartQty > 0 ? `<span class="cig-cart-badge">${inCartQty}</span>` : ''}
         </div>
         <div class="cig-card-body">
-          <div class="cig-card-name" title="${esc(p.nombre)}">${esc(p.nombre)}</div>
+          <div class="cig-card-name" title="${esc(cardTitle)}">${esc(cardTitle)}</div>
           <div class="cig-card-price-row">
-            <span class="cig-price-main">${mainLabel}</span>
-            <span class="cig-price-sub">${subLabel}</span>
+            <span class="cig-price-main">${money(t.eff.price)}</span>
+            <span class="cig-price-sub">${esc(t.prefix)}</span>
           </div>
           <div class="cig-stock-pill ${stockClass}">${esc(stockText)}</div>
         </div>
@@ -1335,8 +1456,9 @@ function renderPosGrid() {
   grid.querySelectorAll('.cig-card').forEach((card) => {
     card.addEventListener('click', () => {
       const id = card.getAttribute('data-prod-id');
+      const pres = card.getAttribute('data-pres') || 'cajetilla';
       const prod = AppState.products.find((p) => String(p.id) === String(id));
-      if (prod) openTierModal(prod);
+      if (prod) quickAddPresentationToCart(prod, pres);
     });
   });
 }
@@ -1344,7 +1466,7 @@ function renderPosGrid() {
 // =========================================================================
 // 6. MODAL SELECTOR RÁPIDO DE PRESENTACIÓN (TIERS ADAPTADOS AL PRODUCTO)
 // =========================================================================
-function openTierModal(product) {
+function openTierModal(product, forcedPres = null) {
   AppState.tierModalProduct = product;
   const tipo = inferProductType(product);
   const rates = getProductRates(product);
@@ -1422,7 +1544,7 @@ function openTierModal(product) {
   }
 
   document.getElementById('tier-qty-input').value = '1';
-  selectTierOption(defaultPres);
+  selectTierOption(forcedPres || defaultPres);
   openModal('modal-tier');
 }
 
@@ -5263,6 +5385,13 @@ function bindEvents() {
   document.getElementById('pos-category-select')?.addEventListener('change', (e) => {
     AppState.activeCategory = e.target.value;
     renderPosGrid();
+  });
+
+  document.querySelectorAll('#pos-pres-strip .pres-filter-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      AppState.activePresentationFilter = btn.getAttribute('data-pres') || 'all';
+      renderPosGrid();
+    });
   });
 
   const searchIn = document.getElementById('pos-search-input');

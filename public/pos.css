@@ -825,6 +825,65 @@ button {
   box-shadow: 0 3px 8px rgba(0,0,0,0.25);
 }
 
+/* Filtro rápido por presentación en Ventas (Todas | Cajetilla | Paquete | Cajón) */
+.pres-filter-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  width: 100%;
+  padding-bottom: 2px;
+}
+
+.pres-filter-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.pres-filter-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-app);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: var(--transition);
+}
+
+.pres-filter-pill:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.pres-filter-pill.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #FFFFFF;
+}
+
+/* Insignia de presentación separada en cada tarjeta de Ventas */
+.cig-tier-badge {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  z-index: 2;
+}
+
+.cig-tier-badge.tier-cajetilla { background: #0284C7; }
+.cig-tier-badge.tier-paquete { background: #D97706; }
+.cig-tier-badge.tier-cajon { background: #7C3AED; }
+
 .cig-card-body {
   padding: 11px 12px 12px;
   display: flex;
