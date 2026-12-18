@@ -55,10 +55,11 @@ export async function GET(request) {
 
     const url = new URL(request.url);
     const hoy = hoyLima();
-    let fecha = url.searchParams.get('fecha') || hoy;
-    if (!FECHA_RE.test(fecha)) fecha = hoy;
-
     const esAdmin = ses.role === 'admin';
+
+    // Solo el administrador puede consultar fechas anteriores; el preventista SIEMPRE ve únicamente hoy.
+    let fecha = esAdmin ? (url.searchParams.get('fecha') || hoy) : hoy;
+    if (!FECHA_RE.test(fecha)) fecha = hoy;
 
     // El preventista siempre ve únicamente lo suyo. El admin elige vendedor.
     let vendedorId = ses.vendedorId;

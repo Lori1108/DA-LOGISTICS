@@ -1,4 +1,4 @@
-const CACHE_NAME = 'da-preventa-v1';
+const CACHE_NAME = 'da-preventa-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

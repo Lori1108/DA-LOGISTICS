@@ -374,13 +374,13 @@
   <!-- ==================== RESUMEN / HISTORIAL ==================== -->
   <section class="tab" id="tab-resumen">
     <div class="wrap">
-      <div class="card">
+      <div class="card" id="boxFiltrosResumen" style="display:none">
         <div class="grid2">
           <div id="boxVendedor" style="display:none">
             <label class="lbl">Vendedor</label>
             <select id="hVendedor"></select>
           </div>
-          <div>
+          <div id="boxFecha">
             <label class="lbl">Fecha</label>
             <input type="date" id="hFecha">
           </div>
@@ -2231,13 +2231,17 @@ function pintarResumen() {
   const d = S.data;
   const esAdmin = d.esAdmin;
 
+  // El preventista solo ve la jornada de hoy; solo el administrador puede cambiar de fecha o vendedor
+  $('boxFiltrosResumen').style.display = esAdmin ? '' : 'none';
   $('boxVendedor').style.display = esAdmin ? '' : 'none';
   if (esAdmin) {
     $('hVendedor').innerHTML = d.vendedores.map(v => `<option value="${v.id}">${esc(v.nombre)}</option>`).join('');
     $('hVendedor').value = d.vendedor.id;
+    $('hFecha').max = d.hoy;
+    $('hFecha').value = d.fecha;
+  } else {
+    S.fechaSel = null;
   }
-  $('hFecha').max = d.hoy;
-  $('hFecha').value = d.fecha;
   $('hTitulo').textContent = `Resumen · ${d.vendedor.nombre} · ${fechaBonita(d.fecha)}`;
 
   const visitas = calcularVisitas();
@@ -2344,6 +2348,11 @@ function pintarMapaHist(visitas, pendientes) {
 }
 
 $('hFecha').addEventListener('change', () => {
+  if (!S.data?.esAdmin) {
+    S.fechaSel = null;
+    $('hFecha').value = S.data?.hoy || '';
+    return;
+  }
   const v = $('hFecha').value;
   S.fechaSel = (!v || v === S.data.hoy) ? null : v;
   primerEncuadre = true; cargar();
